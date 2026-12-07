@@ -2074,7 +2074,8 @@ fn main() -> Result<(), eframe::Error> {
 }
 
 fn setup_custom_fonts(ctx: &egui::Context) {
-    let fonts = egui::FontDefinitions::default();
+    #[allow(unused_mut)]
+    let mut fonts = egui::FontDefinitions::default();
 
     // Install system fonts for better international character support
     // This allows proper display of CJK characters in file paths and names,
