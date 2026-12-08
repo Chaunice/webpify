@@ -1,34 +1,19 @@
-import { mount, signal, Text, View, Scroll, platform } from "nsh";
-import { Input } from "nsh/base";
-import { Button } from "./ui/button";
+import { mount, signal, View, Scroll } from "nsh";
+import type { JSX } from "nsh/types";
 import { Window } from "nsh/desktop";
-import { Icon } from "nsh-icon";
-import { Chip } from "./ui/chip";
-import { Toggle } from "./ui/toggle";
-import { Field, Group } from "./ui/field";
-import {
-  Bolt,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  FileAnalytics,
-  Folder,
-  FolderOpen,
-  Photo,
-  PlayerPlay,
-  Trash,
-  X,
-} from "nsh-icon-tabler";
 import { Convert, Picker, Options, Progress, Scan } from "webpify-native";
+import { Button } from "./ui/button";
+import { Chip } from "./ui/chip";
+import { Field, FormField } from "./ui/input";
+import { ToggleSwitch } from "./ui/selection";
+import { Card, Separator } from "./ui/surface";
+import { Icon } from "./ui/icon";
+import { Caption, Label } from "./ui/text";
+import { colors, row } from "./ui/theme";
+import { control, icon, space, weight } from "./ui/tokens";
+import * as glyph from "./ui/icons";
 
-
-const mono = platform.os === "windows" ? "Cascadia Mono" : "monospace";
-
-const PRESETS = [
-  { quality: 65, label: "Smaller" },
-  { quality: 80, label: "Balanced" },
-  { quality: 90, label: "Sharper" },
-];
+const PRESETS = [65, 80, 90];
 
 const empty: Progress = {
   total: 0,
@@ -44,7 +29,26 @@ function percent(p: Progress): number {
   return p.total > 0 ? Math.min(100, Math.round((p.processed / p.total) * 100)) : 0;
 }
 
+function number(text: string): number {
+  const parsed = Number(text.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + " MB";
+  if (bytes >= 1024) return (bytes / 1024).toFixed(0) + " kB";
+  return bytes + " B";
+}
+
+function shortPath(path: string): string {
+  const name = path.split(/[\\/]/).pop() || path;
+  const parent = path.slice(0, path.length - name.length).replace(/[\\/]$/, "");
+  const dir = parent.split(/[\\/]/).pop() || "";
+  return dir ? dir + "/" + name : name;
+}
+
 function App() {
+  const c = colors();
   const settings = signal<Options>({
     input: "",
     output: "",
@@ -108,79 +112,95 @@ function App() {
 
   return (
     <Window id="main">
-      <View class="flex-1 bg-background">
-        <TitleBar progress={progress()} scan={scan()} />
-        <ProgressStrip running={running()} finished={done()} percent={percent(progress())} />
+      <View style={{ flex: 1, backgroundColor: c.canvas }}>
+        <Header progress={progress()} scan={scan()} />
+        <Bar running={running()} finished={done()} percent={percent(progress())} />
 
-        <Scroll class="flex-1">
-          <View class="gap-3 p-4">
-            <PathField
-              testID="input-folder"
-              icon={Folder}
-              value={settings().input}
-              placeholder="choose a folder of images"
-              disabled={running()}
-              onPick={(path) => set("input", path)}
-            />
-            <PathField
-              testID="output-folder"
-              icon={FolderOpen}
-              value={settings().output}
-              placeholder={settings().input ? "webp_output" : "next to the source"}
-              disabled={running()}
-              onPick={(path) => set("output", path)}
-            />
+        <Scroll style={{ flex: 1 }}>
+          <View style={{ padding: space[16], gap: space[12] }}>
+            <FormField label="Source folder">
+              <PathRow
+                testID="input-folder"
+                icon={glyph.folder}
+                value={settings().input}
+                placeholder="No folder chosen"
+                disabled={running()}
+                onPick={(path) => set("input", path)}
+              />
+            </FormField>
 
-            <QualityRow
-              quality={settings().quality}
-              lossless={settings().lossless}
-              disabled={running()}
-              onQuality={(quality) => set("quality", quality)}
-              onLossless={(lossless) => set("lossless", lossless)}
-            />
+            <FormField label="Output folder">
+              <PathRow
+                testID="output-folder"
+                icon={glyph.folderOpen}
+                value={settings().output}
+                placeholder={settings().input ? "webp_output" : "Next to the source"}
+                disabled={running()}
+                onPick={(path) => set("output", path)}
+              />
+            </FormField>
 
-            <View class="flex-row items-center gap-2">
-              <View class="flex-1">
-                <Button
-                  variant="primary"
-                  testID="start"
-                  label={running() ? "Converting" : "Start"}
-                  busy={running()}
-                  icon={running() ? Bolt : PlayerPlay}
-                  disabled={!settings().input || running()}
-                  onPress={() => void start()}
+            <FormField
+              label="Quality"
+              hint={settings().lossless ? "Lossless: -q sets compression effort, not quality." : undefined}
+            >
+              <View style={{ ...row, gap: space[8] }}>
+                {PRESETS.map((preset) => (
+                  <Chip
+                    testID={"quality-" + preset}
+                    label={String(preset)}
+                    selected={settings().quality === preset && !settings().lossless}
+                    disabled={running() || settings().lossless}
+                    onPress={() => set("quality", preset)}
+                  />
+                ))}
+                <Chip
+                  testID="quality-lossless"
+                  label="Lossless"
+                  selected={settings().lossless}
+                  disabled={running()}
+                  onPress={() => set("lossless", !settings().lossless)}
                 />
+                <View style={{ flex: 1 }} />
+                <Label variant="small" tone="muted">
+                  {settings().lossless ? "lossless" : "q" + settings().quality}
+                </Label>
               </View>
-              <If when={running()}>
-                <Button
-                  icon={X}
-                  variant="secondary"
-                  accessibilityLabel="Stop"
-                  onPress={() => {
-                    Convert.cancel();
-                    running.set(false);
-                    stopPolling();
-                  }}
-                />
-              </If>
+            </FormField>
+
+            <View style={{ ...row, gap: space[8] }}>
               <Button
-                icon={FileAnalytics}
-                variant="secondary"
-                accessibilityLabel="Count files"
+                testID="start"
+                label={running() ? "Converting" : "Start"}
+                icon={running() ? glyph.stop : glyph.play}
+                tone="primary"
+                disabled={!settings().input || running()}
+                onPress={() => void start()}
+                style={{ flex: 1, height: control.lg }}
+              />
+              <Button
+                label="Stop"
+                icon={glyph.x}
+                disabled={!running()}
+                onPress={() => {
+                  Convert.cancel();
+                  running.set(false);
+                  stopPolling();
+                }}
+              />
+              <Button
+                label="Count files"
+                icon={glyph.list}
                 disabled={!settings().input || running()}
                 onPress={() => void preview()}
               />
             </View>
 
             <If when={progress().error}>
-              <Text class="text-[11px] text-danger" style={{ fontFamily: mono }}>
-                {progress().error}
-              </Text>
+              <Banner text={progress().error} />
             </If>
             <If when={scan().error}>
-              <Text class="text-[11px] text-danger" style={{ fontFamily: mono }}>
-                {scan().error}
-              </Text>
+              <Banner text={scan().error} />
             </If>
 
             <If when={started() && progress().total > 0}>
@@ -196,23 +216,25 @@ function App() {
             </If>
 
             <If when={reportPath()}>
-              <Text testID="report-path" class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
+              <Label testID="report-path" variant="caption" tone="muted" mono>
                 {reportPath()}
-              </Text>
+              </Label>
             </If>
 
             <If when={started() && progress().log.length > 0}>
               <LogPanel log={progress().log} />
             </If>
 
-            <AdvancedButton open={advanced()} onPress={() => advanced.update((v) => !v)} />
+            <Button
+              label="Advanced"
+              icon={advanced() ? glyph.caretDown : glyph.caretRight}
+              tone="ghost"
+              onPress={() => advanced.update((v) => !v)}
+              style={{ alignSelf: "flex-start" }}
+            />
 
             <If when={advanced()}>
-              <Settings
-                settings={settings()}
-                disabled={running()}
-                set={(key, value) => set(key, value)}
-              />
+              <Settings settings={settings()} disabled={running()} set={(key, value) => set(key, value)} />
             </If>
           </View>
         </Scroll>
@@ -221,55 +243,56 @@ function App() {
   );
 }
 
-/* ---------- the screen's parts, each a composition of ui/* ---------- */
-
-/** The window's one line: the name, then the run's counts. */
-function TitleBar(props: { progress: Progress; scan: Scan }) {
+function Header(props: { progress: Progress; scan: Scan }) {
+  const c = colors();
   return (
     <View
       desktop={{ windowDrag: true }}
-      class="flex-row items-center gap-2 border-b border-border bg-card"
-      style={{ height: 40, paddingHorizontal: 12 }}
+      style={{
+        ...row,
+        height: control.lg + space[8],
+        paddingHorizontal: space[16],
+        gap: space[8],
+        backgroundColor: c.surface,
+        borderBottomWidth: 1,
+        borderColor: c.border,
+        flexShrink: 0,
+      }}
     >
-      <Icon icon={Photo} size={14} class="text-primary" />
-      <Text class="text-[13px] font-semibold text-foreground" style={{ fontFamily: mono, letterSpacing: -0.2 }}>
-        webpify
-      </Text>
-      <View class="flex-1" />
+      <Icon name={glyph.image} size={icon.md} />
+      <Label variant="subtitle" weight={weight.strong}>
+        Webpify
+      </Label>
+      <View style={{ flex: 1 }} />
       <If when={props.progress.total > 0}>
-        <Text class="text-[11px] text-muted-foreground" style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}>
-          {`${props.progress.processed}/${props.progress.total}`}
-        </Text>
+        <Label variant="caption" tone="muted">
+          {props.progress.processed + "/" + props.progress.total}
+        </Label>
       </If>
       <If when={props.scan.files > 0 && props.progress.total === 0}>
-        <Text
-          testID="scan-result"
-          class="text-[11px] text-muted-foreground"
-          style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}
-        >
-          {`${props.scan.files} files · ${formatBytes(props.scan.bytes)}`}
-        </Text>
+        <Label testID="scan-result" variant="caption" tone="muted">
+          {props.scan.files + " files · " + formatBytes(props.scan.bytes)}
+        </Label>
       </If>
     </View>
   );
 }
 
-/** Two points tall, always present, so a run never moves the layout. */
-function ProgressStrip(props: { running: boolean; finished: boolean; percent: number }) {
+function Bar(props: { running: boolean; finished: boolean; percent: number }) {
+  const c = colors();
   return (
-    <View class={props.running ? "bg-muted" : "bg-transparent"} style={{ height: 2 }}>
+    <View style={{ height: space[2], backgroundColor: props.running ? c.border : "transparent", flexShrink: 0 }}>
       <If when={props.running}>
-        <View class="bg-primary" style={{ height: 2, width: `${props.percent}%` }} />
+        <View style={{ height: space[2], width: (props.percent + "%") as any, backgroundColor: c.ink }} />
       </If>
       <If when={!props.running && props.finished}>
-        <View class="bg-success" style={{ height: 2, width: "100%" }} />
+        <View style={{ height: space[2], width: "100%" as any, backgroundColor: c.green }} />
       </If>
     </View>
   );
 }
 
-/** A folder: the platform's own field inside a pressable frame. */
-function PathField(props: {
+function PathRow(props: {
   testID?: string;
   icon: string;
   value: string;
@@ -278,24 +301,21 @@ function PathField(props: {
   onPick: (path: string) => void;
 }) {
   return (
-    <View class="flex-row items-center gap-2 border border-border bg-card rounded-(--radius)" style={{ height: 32, paddingHorizontal: 8 }}>
-      <Icon icon={props.icon} size={13} class="text-muted-foreground" />
-      <View class="flex-1" style={{ overflow: "hidden" }}>
-        <Input
+    <View style={{ ...row, gap: space[8] }}>
+      <View style={{ flex: 1 }}>
+        <Field
           testID={props.testID}
+          label={props.placeholder ?? "folder"}
           value={props.value}
           placeholder={props.placeholder}
-          readonly={!!props.disabled}
-          autoCorrect={false}
-          autoCapitalize="none"
-          onChange={({ value }) => props.onPick(value)}
-          class="text-[11px] text-foreground"
-          style={{ fontFamily: mono, height: 20, backgroundColor: "transparent" }}
+          compact
+          readonly={props.disabled}
+          onChange={(value) => props.onPick(value)}
         />
       </View>
-      <Chip
+      <Button
         label="Browse"
-        selected={false}
+        icon={props.icon}
         disabled={props.disabled}
         onPress={() => void Picker.folder().then((path) => path && props.onPick(path))}
       />
@@ -303,106 +323,114 @@ function PathField(props: {
   );
 }
 
-function QualityRow(props: {
-  quality: number;
-  lossless: boolean;
-  disabled?: boolean;
-  onQuality: (quality: number) => void;
-  onLossless: (lossless: boolean) => void;
-}) {
+function Banner(props: { text: string }) {
+  const c = colors();
   return (
-    <View class="flex-row items-center gap-2">
-      <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono, letterSpacing: 0.7 }}>
-        QUALITY
-      </Text>
-      {PRESETS.map((preset) => (
-        <Chip
-          testID={`quality-${preset.quality}`}
-          label={String(preset.quality)}
-          selected={props.quality === preset.quality && !props.lossless}
-          disabled={props.disabled || props.lossless}
-          onPress={() => props.onQuality(preset.quality)}
-        />
-      ))}
-      <Chip
-        testID="quality-lossless"
-        label="Lossless"
-        selected={props.lossless}
-        disabled={props.disabled}
-        onPress={() => props.onLossless(!props.lossless)}
-      />
+    <View
+      style={{
+        ...row,
+        gap: space[8],
+        paddingHorizontal: space[8],
+        paddingVertical: space[8],
+        borderWidth: 1,
+        borderColor: c.red,
+        backgroundColor: c.redFill,
+      }}
+    >
+      <Icon name={glyph.warning} size={icon.sm} tone="red" />
+      <Label variant="small" tone="red">
+        {props.text}
+      </Label>
     </View>
   );
 }
 
-/** The run's outcome: the one large figure on the screen. */
 function Result(props: { progress: Progress; finished: boolean; onSave: (format: string) => void }) {
   return (
-    <View class="flex-row items-end gap-3 border-t border-border" style={{ paddingTop: 8 }}>
-      <Text
-        class={`text-[26px] ${props.finished ? "text-success" : "text-foreground"}`}
-        style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}
-      >
-        {props.finished ? `${percent(props.progress)}%` : `${percent(props.progress)}%`}
-      </Text>
-      <View class="gap-0.5" style={{ paddingBottom: 3 }}>
-        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
-          {props.finished ? "converted" : "progress"}
-        </Text>
-        <Text class="text-[11px] text-foreground" style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}>
-          {`${props.progress.processed} of ${props.progress.total}${props.progress.failed ? ` · ${props.progress.failed} failed` : ""}`}
-        </Text>
+    <Card padding={space[16]} gap={space[8]} surface="surface">
+      <View style={{ ...row, gap: space[8] }}>
+        <Label variant="display" weight={weight.strong} tone={props.finished ? "green" : "ink"}>
+          {percent(props.progress) + "%"}
+        </Label>
+        <View style={{ paddingBottom: space[4] }}>
+          <Label variant="caption" tone="muted">
+            {props.finished ? "converted" : "progress"}
+          </Label>
+          <Label variant="small" tone="mutedInk">
+            {props.progress.processed +
+              " of " +
+              props.progress.total +
+              (props.progress.failed ? " · " + props.progress.failed + " failed" : "")}
+          </Label>
+        </View>
       </View>
-      <View class="flex-1" />
       <If when={props.finished}>
-        <View class="flex-row items-center gap-1" style={{ paddingBottom: 2 }}>
-          {["json", "csv", "html"].map((format) => (
-            <Chip label={format.toUpperCase()} selected={false} onPress={() => props.onSave(format)} />
-          ))}
+        <Separator />
+        <View style={{ ...row, gap: space[8] }}>
+          <Caption text="Save report" />
+          <View style={{ flex: 1 }} />
+          <Chip label="JSON" onPress={() => props.onSave("json")} />
+          <Chip label="CSV" onPress={() => props.onSave("csv")} />
+          <Chip label="HTML" onPress={() => props.onSave("html")} />
         </View>
       </If>
-    </View>
+    </Card>
   );
 }
 
-/** The file list: hairlines, no card. */
 function LogPanel(props: { log: string[] }) {
+  const c = colors();
   return (
-    <View class="border border-border bg-card rounded-(--radius)" style={{ overflow: "hidden" }}>
+    <Card style={{ overflow: "hidden" }}>
       <View
-        class="flex-row items-center gap-2 border-b border-border"
-        style={{ height: 22, paddingHorizontal: 8 }}
+        style={{
+          ...row,
+          gap: space[8],
+          height: space[24],
+          paddingHorizontal: space[8],
+          borderBottomWidth: 1,
+          borderColor: c.border,
+        }}
       >
-        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono, letterSpacing: 0.7 }}>
-          FILES
-        </Text>
-        <View class="flex-1" />
-        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
-          saved
-        </Text>
+        <Caption text="Files" />
+        <View style={{ flex: 1 }} />
+        <Caption text="Saved" />
       </View>
       {props.log.slice(-200).map((line) => (
         <LogRow line={line} />
       ))}
-    </View>
+    </Card>
   );
 }
 
-function AdvancedButton(props: { open: boolean; onPress: () => void }) {
+function LogRow(props: { line: string }) {
+  const c = colors();
+  const at = props.line.lastIndexOf(": saved ");
+  const path = at >= 0 ? props.line.slice(0, at) : props.line;
+  const tail = at >= 0 ? props.line.slice(at + 2) : "";
   return (
-    <View style={{ alignSelf: "flex-start" }}>
-      <Button
-        variant="ghost"
-        size="small"
-        label="Advanced"
-        icon={props.open ? ChevronDown : ChevronRight}
-        onPress={props.onPress}
-      />
+    <View
+      style={{
+        ...row,
+        gap: space[8],
+        height: space[20],
+        paddingHorizontal: space[8],
+        borderTopWidth: 1,
+        borderColor: c.border,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <Label variant="caption" tone="mutedInk" mono lines={1}>
+          {shortPath(path)}
+        </Label>
+      </View>
+      <Label variant="caption" tone="green" mono>
+        {tail}
+      </Label>
     </View>
   );
 }
 
-/** Every advanced setting, grouped by what it decides. */
 function Settings(props: {
   settings: Options;
   disabled?: boolean;
@@ -410,111 +438,129 @@ function Settings(props: {
 }) {
   const s = () => props.settings;
   return (
-    <View class="gap-3">
-      <Group title="OUTPUT">
-        <Field label="format">
-          <Chip
-            label="WebP"
-            selected={s().format === "webp"}
+    <View style={{ gap: space[16] }}>
+      <Group title="Output">
+        <FormField label="Format">
+          <View style={{ ...row, gap: space[8] }}>
+            <Chip
+              label="WebP"
+              selected={s().format === "webp"}
+              disabled={props.disabled}
+              onPress={() => props.set("format", "webp")}
+            />
+            <Chip
+              label="AVIF"
+              selected={s().format === "avif"}
+              disabled={props.disabled}
+              onPress={() => props.set("format", "avif")}
+            />
+          </View>
+        </FormField>
+        <FormField label="Overwrite existing">
+          <ToggleSwitch
+            testID="overwrite"
+            label="Overwrite existing"
+            compact
+            checked={s().overwrite}
             disabled={props.disabled}
-            onPress={() => props.set("format", "webp")}
+            onChange={(v) => props.set("overwrite", v)}
           />
-          <Chip
-            label="AVIF"
-            selected={s().format === "avif"}
+        </FormField>
+        <FormField label="Keep folder structure">
+          <ToggleSwitch
+            testID="preserve-structure"
+            label="Keep folder structure"
+            compact
+            checked={s().preserveStructure}
             disabled={props.disabled}
-            onPress={() => props.set("format", "avif")}
+            onChange={(v) => props.set("preserveStructure", v)}
           />
-        </Field>
-        <Toggle
-          testID="overwrite"
-          label="Overwrite existing"
-          checked={s().overwrite}
-          disabled={props.disabled}
-          onChange={(v) => props.set("overwrite", v)}
-        />
-        <Toggle
-          testID="preserve-structure"
-          label="Keep folder structure"
-          checked={s().preserveStructure}
-          disabled={props.disabled}
-          onChange={(v) => props.set("preserveStructure", v)}
-        />
-        <Toggle
-          testID="reencode-webp"
-          label="Re-encode WebP sources"
-          checked={s().reencodeWebp}
-          disabled={props.disabled}
-          onChange={(v) => props.set("reencodeWebp", v)}
-        />
+        </FormField>
+        <FormField label="Re-encode WebP sources">
+          <ToggleSwitch
+            testID="reencode-webp"
+            label="Re-encode WebP sources"
+            compact
+            checked={s().reencodeWebp}
+            disabled={props.disabled}
+            onChange={(v) => props.set("reencodeWebp", v)}
+          />
+        </FormField>
       </Group>
 
-      <Group title="WHICH FILES">
-        <Field label="Extensions">
-          <NumberBox
+      <Group title="Which files">
+        <FormField label="Extensions">
+          <Field
             testID="formats"
+            label="Extensions"
             value={s().formats}
             placeholder="jpg, png"
-            disabled={props.disabled}
+            compact
+            readonly={props.disabled}
             onChange={(v) => props.set("formats", v)}
           />
-        </Field>
-        <Field label="Skip under">
-          <NumberBox
+        </FormField>
+        <FormField label="Skip under (KB)">
+          <Field
             testID="min-size"
+            label="Skip under KB"
             value={String(s().minSize)}
-            suffix="KB"
-            disabled={props.disabled}
+            compact
+            readonly={props.disabled}
             onChange={(v) => props.set("minSize", number(v))}
           />
-        </Field>
-        <Field label="Skip over">
-          <NumberBox
+        </FormField>
+        <FormField label="Skip over (MB)">
+          <Field
             testID="max-size"
+            label="Skip over MB"
             value={String(s().maxSize)}
-            suffix="MB"
-            disabled={props.disabled}
+            compact
+            readonly={props.disabled}
             onChange={(v) => props.set("maxSize", number(v))}
           />
-        </Field>
+        </FormField>
       </Group>
 
-      <Group title="RUNNING">
-        <Field label="Threads">
-          <NumberBox
+      <Group title="Running">
+        <FormField label="Threads (0 = all)">
+          <Field
             testID="threads"
+            label="Threads"
             value={String(s().threads)}
-            suffix="0 = all"
-            disabled={props.disabled}
+            compact
+            readonly={props.disabled}
             onChange={(v) => props.set("threads", number(v))}
           />
-        </Field>
-        <Field label="After">
-          <Chip
-            label="Keep"
-            selected={s().replaceInput === "off"}
-            disabled={props.disabled}
-            onPress={() => props.set("replaceInput", "off")}
-          />
-          <Chip
-            label="Recycle"
-            selected={s().replaceInput === "recycle"}
-            disabled={props.disabled}
-            onPress={() => props.set("replaceInput", "recycle")}
-          />
-          <Chip
-            label="Delete"
-            selected={s().replaceInput === "delete"}
-            disabled={props.disabled}
-            onPress={() => props.set("replaceInput", "delete")}
-          />
-        </Field>
+        </FormField>
+        <FormField label="After a conversion">
+          <View style={{ ...row, gap: space[8] }}>
+            <Chip
+              label="Keep"
+              selected={s().replaceInput === "off"}
+              disabled={props.disabled}
+              onPress={() => props.set("replaceInput", "off")}
+            />
+            <Chip
+              label="Recycle"
+              selected={s().replaceInput === "recycle"}
+              disabled={props.disabled}
+              onPress={() => props.set("replaceInput", "recycle")}
+            />
+            <Chip
+              label="Delete"
+              selected={s().replaceInput === "delete"}
+              disabled={props.disabled}
+              onPress={() => props.set("replaceInput", "delete")}
+            />
+          </View>
+        </FormField>
         <If when={s().replaceInput !== "off"}>
-          <View class="flex-row items-center gap-1">
-            <Icon icon={Trash} size={11} class="text-danger" />
-            <Text class="text-[10px] text-danger" style={{ fontFamily: mono }}>
-              source files are removed after a successful conversion
-            </Text>
+          <View style={{ ...row, gap: space[4] }}>
+            <Icon name={glyph.warning} size={icon.sm} tone="red" />
+            <Label variant="caption" tone="red">
+              Source files are removed after a successful conversion
+            </Label>
           </View>
         </If>
       </Group>
@@ -522,78 +568,17 @@ function Settings(props: {
   );
 }
 
-/** A narrow numeric field with its unit after it. */
-function NumberBox(props: {
-  testID?: string;
-  value: string;
-  placeholder?: string;
-  suffix?: string;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}) {
+function Group(props: { title: string; children: JSX.Element }) {
+  const c = colors();
   return (
-    <View class="flex-row items-center gap-1" style={{ width: props.suffix ? 108 : 160 }}>
-      <View class="flex-1">
-        <Input
-          testID={props.testID}
-          value={props.value}
-          placeholder={props.placeholder}
-          readonly={!!props.disabled}
-          autoCorrect={false}
-          autoCapitalize="none"
-          onChange={({ value }) => props.onChange(value)}
-          class="text-[11px] text-foreground"
-          style={{ fontFamily: mono, height: 20 }}
-        />
+    <View style={{ gap: space[8] }}>
+      <View style={{ ...row, gap: space[8] }}>
+        <Caption text={props.title} />
+        <View style={{ flex: 1, height: 1, backgroundColor: c.border }} />
       </View>
-      <If when={!!props.suffix}>
-        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
-          {props.suffix}
-        </Text>
-      </If>
+      <View style={{ gap: space[8] }}>{props.children}</View>
     </View>
   );
-}
-
-/** One log line: the path dim, the figure in the success colour. */
-function LogRow(props: { line: string }) {
-  // `path: saved 59%` — the core's own wording; split it for the two columns.
-  const at = props.line.lastIndexOf(": saved ");
-  const path = at >= 0 ? props.line.slice(0, at) : props.line;
-  const tail = at >= 0 ? props.line.slice(at + 2) : "";
-  return (
-    <View class="flex-row items-center gap-2 border-t border-border" style={{ height: 20, paddingHorizontal: 8 }}>
-      <Text class="text-[10px] text-muted-foreground flex-1" style={{ fontFamily: mono }}>
-        {shortPath(path)}
-      </Text>
-      <Text class="text-[10px] text-success" style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}>
-        {tail}
-      </Text>
-    </View>
-  );
-}
-
-function shortPath(path: string): string {
-  const name = path.split(/[\\/]/).pop() || path;
-  const parent = path.slice(0, path.length - name.length).replace(/[\\/]$/, "");
-  const dir = parent.split(/[\\/]/).pop() || "";
-  return dir ? `${dir}/${name}` : name;
-}
-
-function savedPercent(p: Progress): string {
-  if (p.total === 0) return "0%";
-  return `${percent(p)}%`;
-}
-
-function number(text: string): number {
-  const parsed = Number(text.replace(/[^0-9.]/g, ""));
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} kB`;
-  return `${bytes} B`;
 }
 
 mount(App);

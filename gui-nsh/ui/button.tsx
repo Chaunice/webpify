@@ -1,67 +1,126 @@
-import { Text } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+import { View } from "nsh";
 import type { JSX } from "nsh/types";
-import { Icon } from "nsh-icon";
+import { createPressable } from "./pressable";
+import { colors, row } from "./theme";
+import { icon, opacity, space, weight } from "./tokens";
+import { Icon } from "./icon";
+import { Label } from "./text";
+import type { Palette } from "./palette";
+import type { TextVariant } from "./tokens";
 
-/** What a button means, not how it looks: the look of every variant lives here. */
-export type Variant = "primary" | "secondary" | "ghost";
-
-const SHELL: Record<Variant, string> = {
-  primary: "bg-primary border-primary",
-  secondary: "bg-card border-border",
-  ghost: "bg-transparent border-transparent",
-};
-
-const LABEL: Record<Variant, string> = {
-  primary: "text-primary-foreground",
-  secondary: "text-foreground",
-  ghost: "text-muted-foreground",
-};
-
-/**
- * The app's one button. It wraps nsh/base's Button, which owns the press, the
- * disabled, selected and busy states and the keyboard focus ring; this adds the
- * look and nothing else. Layout comes from the caller.
- */
-export function Button(props: {
-  testID?: string;
+export interface ButtonProps {
   label?: string;
-  icon?: string;
-  variant?: Variant;
-  size?: "default" | "small";
-  disabled?: boolean;
-  selected?: boolean;
-  busy?: boolean;
+  testID?: string;
   accessibilityLabel?: string;
-  onPress?: () => void;
+  icon?: string;
+  iconTestID?: string;
+  iconOnly?: boolean;
+  iconSize?: number;
+  tone?: "primary" | "plain" | "ghost" | "danger";
+  selected?: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  dimDisabled?: boolean;
+  size?: number;
+  labelVariant?: TextVariant;
+  labelWeight?: number;
+  labelTone?: keyof Palette;
+  hoverTone?: keyof Palette;
+  expanded?: boolean;
+  shortcut?: string;
+  focusRingKind?: "ring" | "inset";
+  end?: string;
+  style?: Record<string, unknown>;
+  onPress: () => void;
   children?: JSX.Element;
-}) {
-  const variant = props.variant ?? "secondary";
-  const small = props.size === "small";
+}
+
+export function Button(props: ButtonProps) {
+  const color = colors();
+  const primary = () => props.tone === "primary";
+  const ghost = () => props.tone === "ghost";
+  const size = () => props.size ?? 24;
+  const press = createPressable({
+    label: () => props.accessibilityLabel ?? props.label,
+    disabled: () => Boolean(props.disabled),
+    busy: () => Boolean(props.busy),
+    selected: () => props.selected,
+    expanded: () => props.expanded,
+    focusRingKind: props.focusRingKind,
+    hoverBackground: () => (primary() ? color.ink : color.selected),
+    onPress: () => props.onPress(),
+  });
+  const iconSize = () => props.iconSize ?? icon.sm;
+  const textTone = () =>
+    primary()
+      ? "buttonInk"
+      : props.tone === "danger"
+        ? "red"
+        : press.hovered() && props.hoverTone
+          ? props.hoverTone
+          : (props.labelTone ?? "ink");
   return (
-    <BaseButton
+    <View
+      role="button"
       testID={props.testID}
-      disabled={props.disabled}
-      selected={props.selected}
-      busy={props.busy}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      onPress={props.onPress}
-      class={`flex-row items-center justify-center gap-2 border rounded-(--radius) ${SHELL[variant]}`}
+      accessibilityState={press.accessibilityState()}
+      onPress={press.press}
+      onMouseEnter={press.onMouseEnter}
+      onMouseLeave={press.onMouseLeave}
+      hoverStyle={press.hoverStyle()}
+      focusVisibleStyle={press.focusVisibleStyle()}
       style={{
-        height: small ? 24 : 32,
-        paddingHorizontal: small ? 8 : 12,
-        opacity: props.disabled ? 0.45 : 1,
+        ...row,
+        justifyContent: "center",
+        gap: space[4],
+        flexShrink: 0,
+        height: size(),
+        minWidth: size(),
+        paddingHorizontal: props.iconOnly ? space[4] : space[8],
+        borderWidth: ghost() ? 0 : 1,
+        borderColor: props.selected ? color.ink : primary() ? color.button : color.strong,
+        backgroundColor: primary()
+          ? color.button
+          : props.selected
+            ? color.selected
+            : ghost()
+              ? undefined
+              : color.canvas,
+        opacity: props.disabled && props.dimDisabled !== false ? opacity.disabled : 1,
+        cursor: props.disabled ? "default" : "pointer",
+        ...props.style,
       }}
-      hoverStyle={{ opacity: props.disabled ? 0.45 : 0.86 }}
-      activeStyle={{ opacity: props.disabled ? 0.45 : 0.72 }}
     >
-      {props.icon ? <Icon icon={props.icon} size={small ? 12 : 14} class={LABEL[variant]} /> : null}
-      {props.label ? (
-        <Text class={`text-xs ${LABEL[variant]}`} style={{ fontFamily: "mono" }}>
+      <If when={props.icon !== undefined}>
+        <Icon name={props.icon!} tone={textTone()} size={iconSize()} testID={props.iconTestID} />
+      </If>
+      <If when={!props.iconOnly}>
+        <Label
+          variant={props.labelVariant ?? "small"}
+          weight={props.labelWeight ?? (props.selected ? weight.strong : weight.regular)}
+          tone={textTone()}
+        >
           {props.label}
-        </Text>
-      ) : null}
-      {props.children}
-    </BaseButton>
+        </Label>
+      </If>
+      <If when={props.end !== undefined}>
+        <Icon name={props.end!} tone={primary() ? "buttonInk" : "muted"} size={icon.sm} />
+      </If>
+    </View>
+  );
+}
+
+export function CloseButton(props: { onPress: () => void; disabled?: boolean; size?: number }) {
+  return (
+    <Button
+      label="close"
+      icon="close"
+      iconOnly
+      tone="ghost"
+      onPress={props.onPress}
+      disabled={props.disabled}
+      size={props.size}
+    />
   );
 }

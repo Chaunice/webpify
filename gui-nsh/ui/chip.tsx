@@ -1,36 +1,75 @@
-import { Text } from "nsh";
-import { Button } from "nsh/base";
+import { View } from "nsh";
+import { createPressable } from "./pressable";
+import { colors, row } from "./theme";
+import { icon, space, weight } from "./tokens";
+import { Icon } from "./icon";
+import { Label } from "./text";
+import type { Palette } from "./palette";
 
-/**
- * One choice of a few, as a segmented row. A VButton of nsh/base with its
- * `selected` state, so the choice is announced and the focus ring is the
- * platform's; the segment's look is here.
- */
 export function Chip(props: {
-  testID?: string;
   label: string;
-  selected: boolean;
+  icon?: string;
+  selected?: boolean;
+  tone?: "neutral" | "blue" | "warning" | "red";
+  testID?: string;
   disabled?: boolean;
-  onPress: () => void;
+  accessibilityLabel?: string;
+  style?: Record<string, unknown>;
+  onPress?: () => void;
 }) {
+  const c = colors();
+  const tone = () => props.tone ?? "neutral";
+  const press = createPressable({
+    label: () => props.accessibilityLabel ?? props.label,
+    selected: () => props.selected,
+    disabled: () => Boolean(props.disabled),
+    hoverBackground: () => c.selected,
+    onPress: () => props.onPress?.(),
+  });
+  const bg = (): string =>
+    tone() === "blue"
+      ? c.blueFill
+      : tone() === "warning"
+        ? c.warningFill
+        : tone() === "red"
+          ? c.redFill
+          : c.selected;
+  const fg = (): keyof Palette =>
+    tone() === "blue"
+      ? "blue"
+      : tone() === "warning"
+        ? "warningInk"
+        : tone() === "red"
+          ? "red"
+          : "ink";
   return (
-    <Button
+    <View
       testID={props.testID}
-      selected={props.selected}
-      disabled={props.disabled}
-      accessibilityLabel={props.label}
-      onPress={props.onPress}
-      class={`border rounded-(--radius-inset) ${props.selected ? "bg-primary border-primary" : "bg-card border-border"}`}
-      style={{ height: 24, paddingHorizontal: 9, justifyContent: "center", opacity: props.disabled ? 0.4 : 1 }}
-      hoverStyle={{ opacity: props.disabled ? 0.4 : 0.86 }}
-      activeStyle={{ opacity: props.disabled ? 0.4 : 0.7 }}
+      role="button"
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityState={press.accessibilityState()}
+      onPress={press.press}
+      onMouseEnter={press.onMouseEnter}
+      onMouseLeave={press.onMouseLeave}
+      hoverStyle={press.hoverStyle()}
+      focusVisibleStyle={press.focusVisibleStyle()}
+      style={{
+        ...row,
+        gap: space[4],
+        height: 20,
+        paddingHorizontal: space[8],
+        borderWidth: 1,
+        borderColor: props.selected ? c.ink : c.border,
+        backgroundColor: bg(),
+        borderRadius: 0,
+        cursor: "pointer",
+        ...props.style,
+      }}
     >
-      <Text
-        class={`text-xs ${props.selected ? "text-primary-foreground" : "text-foreground"}`}
-        style={{ fontFamily: "mono" }}
-      >
+      {props.icon ? <Icon name={props.icon} size={icon.sm} tone={fg()} /> : null}
+      <Label variant="caption" tone={fg()} weight={props.selected ? weight.strong : weight.regular}>
         {props.label}
-      </Text>
-    </Button>
+      </Label>
+    </View>
   );
 }

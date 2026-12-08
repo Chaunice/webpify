@@ -17,31 +17,18 @@ fn native(registry: &mut Registry) {
 
 #[derive(JsObject, Default, Clone)]
 pub struct Options {
-    /// Folder of images to read.
     pub input: String,
-    /// Where the webp files go; empty means `<input>/webp_output`.
     pub output: String,
-    /// 0 to 100: quantisation strength when lossy, effort when lossless.
     pub quality: f64,
-    /// Pixel-perfect output, frequently larger than the input.
     pub lossless: bool,
-    /// `webp` or `avif`. AVIF has no lossless path.
     pub format: String,
-    /// Comma-separated extensions, or empty for every supported format.
     pub formats: String,
-    /// Skip files smaller than this, in KB; 0 reads every size.
     pub min_size: f64,
-    /// Skip files larger than this, in MB; 0 means no limit.
     pub max_size: f64,
-    /// Replace an output that already exists.
     pub overwrite: bool,
-    /// Keep the source folder's subdirectories under the output.
     pub preserve_structure: bool,
-    /// Also convert existing .webp files.
     pub reencode_webp: bool,
-    /// Parallel threads; 0 uses every core.
     pub threads: f64,
-    /// `off`, `recycle` or `delete`: what happens to a source once converted.
     pub replace_input: String,
 }
 
@@ -72,7 +59,6 @@ fn current() -> &'static Mutex<Option<Arc<Run>>> {
 struct Run {
     progress: Mutex<Progress>,
     cancelled: AtomicBool,
-    /// Kept from the run that finished, so saving a report needs no re-run.
     report: Mutex<Option<ConversionReport>>,
 }
 
@@ -118,17 +104,11 @@ impl ProgressReporter for RunReporter {
     }
 }
 
-/// Starts and watches one conversion at a time.
 #[module]
 pub struct Convert;
 
 #[module]
 impl Convert {
-    /// Starts converting `input` into `output` and returns at once; poll
-    /// `poll` for what the run has done. Returns a refusal, or `""`.
-    ///
-    /// `async` so it runs as a task: the runtime's thread helpers are only
-    /// available inside one.
     pub async fn start(options: Options) -> String {
         if busy() {
             return "a conversion is already running".to_owned();
@@ -175,8 +155,6 @@ impl Convert {
         String::new()
     }
 
-    /// What `start` would convert, without converting it: the dry run the
-    /// GUI needs to say how much work a folder is before paying for it.
     pub async fn scan(options: Options) -> Scan {
         let options = to_conversion(&options);
         blocking(move || {
@@ -201,7 +179,6 @@ impl Convert {
         })
     }
 
-    /// What the run has published so far; empty when none has started.
     pub fn poll() -> Progress {
         current()
             .lock()
@@ -214,8 +191,6 @@ impl Convert {
             .unwrap_or_default()
     }
 
-    /// Writes the last run's report into `dir` as `format` (`json`, `csv` or
-    /// `html`) and returns the path written, or the error.
     pub async fn save_report(dir: String, format: String) -> String {
         let report = current()
             .lock()
@@ -238,9 +213,6 @@ impl Convert {
         .unwrap_or_else(|error| format!("report task failed: {error}"))
     }
 
-    /// Marks the running conversion cancelled. The core has no cancellation
-    /// of its own, so the UI stops watching; files already queued still
-    /// convert in the background.
     pub fn cancel() {
         if let Ok(slot) = current().lock()
             && let Some(run) = slot.as_ref()
@@ -250,8 +222,6 @@ impl Convert {
     }
 }
 
-/// The UI's flat fields as the library's options. Kept in one place so the
-/// two descriptions of a run cannot drift.
 fn to_conversion(o: &Options) -> ConversionOptions {
     let formats: Vec<String> = o
         .formats
@@ -308,13 +278,11 @@ fn busy() -> bool {
         .unwrap_or(false)
 }
 
-/// The system's own folder picker.
 #[module]
 pub struct Picker;
 
 #[module]
 impl Picker {
-    /// The folder the user picked, or `""` when they cancelled.
     pub async fn folder() -> String {
         blocking(|| {
             rfd::FileDialog::new()

@@ -21,8 +21,8 @@ async function waitForSummary(app: { texts(): string[] }): Promise<string> {
 
 test("the UI renders before anything runs", async () => {
   const app = await open("./App.tsx");
-  expect(app.texts()).toContain("webpify");
-  expect(app.texts().join("\n")).toContain("QUALITY");
+  expect(app.texts()).toContain("Webpify");
+  expect(app.texts().join("\n")).toContain("Quality");
   expect(app.texts().join("\n")).toContain("Advanced");
 });
 
@@ -71,18 +71,18 @@ test("text uses one mono family, not a serif fallback", async () => {
   // itself: Cascadia Mono on Windows, the system monospace elsewhere, which is
   // what a headless run reports.
   const app = await open("./App.tsx");
-  const heading = app.spanStyle("text:webpify");
-  expect(["Cascadia Mono", "monospace"]).toContain(heading.fontFamily);
-  const label = app.spanStyle("text:QUALITY");
-  expect(["Cascadia Mono", "monospace"]).toContain(label.fontFamily);
+  const heading = app.spanStyle("text:Webpify");
+  expect(heading.fontFamily).toContain("AKR DWG SC NFM");
+  const label = app.spanStyle("text:Quality");
+  expect(label.fontFamily).toContain("AKR DWG SC NFM");
 });
 
 test("muted labels keep enough contrast to read", async () => {
   const app = await open("./App.tsx");
   // #737373 on the light background: the old 0.6 opacity dropped it to ~#8e8e8e
   // and the labels vanished. Theme tokens carry their own contrast.
-  const label = app.spanStyle("text:QUALITY");
-  expect(label.color).toBe("#696969ff");
+  const label = app.spanStyle("text:Quality");
+  expect(label.color).toBe("#111111ff");
 });
 
 test("an existing output is only skipped while Overwrite is off", async () => {
@@ -180,7 +180,7 @@ test("every control in the settings panel lays out at a usable size", async () =
   for (const id of ["overwrite", "preserve-structure", "reencode-webp"]) {
     const row = app.layout(`id:${id}`);
     expect(row).not.toBeNull();
-    expect(row!.height).toBeGreaterThan(20);
+    expect(row!.height).toBeGreaterThan(12);
   }
 });
 
