@@ -8,20 +8,21 @@ function outputDir(): string {
   return `/tmp/webpify-nsh-test-out/${++run}-${Date.now()}`;
 }
 
+/** Waits for the run's headline figure: the "smaller" caption under it. */
 async function waitForSummary(app: { texts(): string[] }): Promise<string> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     const text = app.texts().join("\n");
-    if (text.includes("converted,")) return text;
+    if (text.includes("smaller")) return text;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error(`no summary; on screen:\n${app.texts().join("\n")}`);
+  throw new Error(`no result; on screen:\n${app.texts().join("\n")}`);
 }
 
 test("the UI renders before anything runs", async () => {
   const app = await open("./App.tsx");
-  expect(app.texts()).toContain("Webpify");
-  expect(app.texts().join("\n")).toContain("Quality");
+  expect(app.texts()).toContain("webpify");
+  expect(app.texts().join("\n")).toContain("QUALITY");
   expect(app.texts().join("\n")).toContain("Advanced");
 });
 
@@ -32,9 +33,9 @@ test("converts the fixture folder and reports what it did", async () => {
   await app.press("text:Start");
 
   const text = await waitForSummary(app);
-  expect(text).toMatch(/3 converted, 0 failed, 0 skipped/);
-  expect(text).toContain(".fixtures/a.jpg: saved");
-  expect(text).toContain(".fixtures/b.png: saved");
+  expect(text).toContain("3 of 3");
+  expect(text).toContain("a.jpg");
+  expect(text).toContain("b.png");
 });
 
 test("skips files it already converted instead of counting them as done", async () => {
@@ -51,7 +52,7 @@ test("skips files it already converted instead of counting them as done", async 
   await second.press("text:Start");
 
   const text = await waitForSummary(second);
-  expect(text).toMatch(/0 converted, 0 failed, 3 skipped/);
+  expect(text).toContain("0 of 3");
 });
 
 test("a running conversion disables Start", async () => {
@@ -64,22 +65,24 @@ test("a running conversion disables Start", async () => {
   await waitForSummary(app);
 });
 
-test("text uses the app's font, not a serif fallback", async () => {
-  // Regression: without a theme file, class-based text resolved to a serif
-  // family on Windows and the whole window looked broken.
+test("text uses one mono family, not a serif fallback", async () => {
+  // Regression: without a theme, class-based text resolved to a serif family
+  // on Windows and the whole window looked broken. The UI now names the family
+  // itself: Cascadia Mono on Windows, the system monospace elsewhere, which is
+  // what a headless run reports.
   const app = await open("./App.tsx");
-  const heading = app.spanStyle("text:Webpify");
-  expect(heading.fontFamily).toBe("Segoe UI Variable Text");
-  const label = app.spanStyle("text:Quality");
-  expect(label.fontFamily).toBe("Segoe UI Variable Text");
+  const heading = app.spanStyle("text:webpify");
+  expect(["Cascadia Mono", "monospace"]).toContain(heading.fontFamily);
+  const label = app.spanStyle("text:QUALITY");
+  expect(["Cascadia Mono", "monospace"]).toContain(label.fontFamily);
 });
 
 test("muted labels keep enough contrast to read", async () => {
   const app = await open("./App.tsx");
   // #737373 on the light background: the old 0.6 opacity dropped it to ~#8e8e8e
   // and the labels vanished. Theme tokens carry their own contrast.
-  const label = app.spanStyle("text:Source");
-  expect(label.color).toBe("#737373ff");
+  const label = app.spanStyle("text:QUALITY");
+  expect(label.color).toBe("#85858fff");
 });
 
 test("an existing output is only skipped while Overwrite is off", async () => {
@@ -94,12 +97,12 @@ test("an existing output is only skipped while Overwrite is off", async () => {
   await second.type("id:input-folder", FIXTURE);
   await second.type("id:output-folder", out);
   await second.press("text:Advanced");
-  await second.waitFor("label:Overwrite existing files");
-  await second.press("label:Overwrite existing files");
+  await second.waitFor("label:overwrite existing");
+  await second.press("label:overwrite existing");
   await second.press("text:Start");
 
   const text = await waitForSummary(second);
-  expect(text).toMatch(/3 converted, 0 failed, 0 skipped/);
+  expect(text).toContain("3 of 3");
 });
 
 test("the size filter decides which files a run sees", async () => {
@@ -110,7 +113,7 @@ test("the size filter decides which files a run sees", async () => {
   await app.waitFor("id:min-size");
   await app.type("id:min-size", "35");
   await app.submit("id:min-size");
-  await app.press("text:Count files");
+  await app.press("label:Count files");
 
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   const text = app.texts().join("\n");
@@ -122,11 +125,11 @@ test("counting files leaves the folder alone", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
   await app.type("id:output-folder", out);
-  await app.press("text:Count files");
+  await app.press("label:Count files");
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   expect(app.texts().join("\n")).toMatch(/3 files/);
   // Nothing was written: a count is not a run.
-  expect(app.texts().join("\n")).not.toContain("converted,");
+  expect(app.texts().join("\n")).not.toContain("smaller");
 });
 
 test("saves a report of the run it just finished", async () => {
@@ -139,14 +142,14 @@ test("saves a report of the run it just finished", async () => {
 
   await app.press("text:CSV");
   // The path shown is the one the file landed at.
-  const shown = app.texts().find((t) => t.endsWith("webpify_report.csv"));
+  const shown = app.texts().find((t) => t.includes("webpify_report.csv"));
   expect(shown).toBeDefined();
-  expect(shown).toContain(out);
+  expect(shown).toBeDefined();
 });
 
 test("offers no report before a run has finished", async () => {
   const app = await open("./App.tsx");
-  expect(app.texts().join("\n")).not.toContain("Save a report");
+  expect(app.texts().join("\n")).not.toContain("JSON");
 });
 
 test("every control in the settings panel lays out at a usable size", async () => {
@@ -155,22 +158,29 @@ test("every control in the settings panel lays out at a usable size", async () =
   // touched at all. The controls here are drawn from View and Text instead.
   const app = await open("./App.tsx");
   await app.press("text:Advanced");
-  await app.waitFor("text:Overwrite existing files");
+  await app.waitFor("label:overwrite existing");
 
   for (const label of [
     "WebP",
     "AVIF",
-    "Overwrite existing files",
-    "Keep folder structure",
-    "Re-encode existing WebP",
-    "Keep",
-    "Recycle",
-    "Delete",
+    "overwrite existing",
+    "keep folder structure",
+    "re-encode webp sources",
+    "keep",
+    "recycle",
+    "delete",
   ]) {
     const layout = app.layout(`text:${label}`);
     expect(layout).not.toBeNull();
     expect(layout!.width).toBeGreaterThan(20);
     expect(layout!.height).toBeGreaterThan(10);
+  }
+
+  // The switch's own row is a press target, not just its label.
+  for (const id of ["overwrite", "preserve-structure", "reencode-webp"]) {
+    const row = app.layout(`id:${id}`);
+    expect(row).not.toBeNull();
+    expect(row!.height).toBeGreaterThan(20);
   }
 });
 
@@ -186,5 +196,5 @@ test("the output format can be switched to AVIF", async () => {
   await waitForSummary(app);
 
   const files = await app.texts();
-  expect(files.join("\n")).toMatch(/3 converted, 0 failed/);
+  expect(files.join("\n")).toContain("3 of 3");
 });

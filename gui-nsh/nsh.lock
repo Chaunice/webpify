@@ -2,6 +2,28 @@
   "version": 2,
   "packages": [
     {
+      "name": "nsh-icon",
+      "version": "0.2.4",
+      "source": "crates.io",
+      "checksum": "sha256-c00d480508e25545d1ca6bd0e629cf2a334479108089da7a28d8330ccc5d5b28",
+      "dir": "nsh-icon/0.2.4",
+      "module": "nsh-icon"
+    },
+    {
+      "name": "nsh-icon-tabler",
+      "version": "0.2.4",
+      "source": "crates.io",
+      "checksum": "sha256-a04139697c3f1d3a1465fe5767af8e1827a6292220945258592351ed44f5b81a",
+      "dir": "nsh-icon-tabler/0.2.4",
+      "module": "nsh-icon-tabler/native",
+      "exports": {
+        "nsh-icon-tabler": "tsx/index.ts"
+      },
+      "dependencies": [
+        "nsh-icon"
+      ]
+    },
+    {
       "name": "webpify-native",
       "version": "0.1.0",
       "path": "ext/webpify-native",
