@@ -1,0 +1,11 @@
+{
+  "name": "Webpify",
+  "id": "com.chaunice.webpify",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "webpify-native": {
+      "path": "ext/webpify-native"
+    }
+  }
+}
