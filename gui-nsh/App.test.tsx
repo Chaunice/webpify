@@ -184,6 +184,20 @@ test("every control in the settings panel lays out at a usable size", async () =
   }
 });
 
+test("a settings row keeps its control inside the row", async () => {
+  // Regression: ListRow insets its own 16px, so a row placed inside an
+  // already-padded container pushed its trailing control past the edge and
+  // the field was clipped.
+  const app = await open("./App.tsx");
+  await app.press("text:Advanced");
+  await app.waitFor("text:Which files");
+  for (const id of ["formats", "min-size"]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).not.toBeNull();
+    expect(box!.clipped).toBe(false);
+  }
+});
+
 test("the output format can be switched to AVIF", async () => {
   const out = outputDir();
   const app = await open("./App.tsx");

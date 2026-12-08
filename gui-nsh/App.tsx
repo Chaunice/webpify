@@ -8,6 +8,9 @@ import { Chip } from "./ui/chip";
 import { Field, FormField } from "./ui/input";
 import { ToggleSwitch } from "./ui/selection";
 import { Card, Separator } from "./ui/surface";
+import { ListRow, SectionHeader } from "./ui/list-row";
+import { Empty } from "./ui/empty";
+import { foldNext } from "./ui/motion";
 import { Icon } from "./ui/icon";
 import { Caption, Label } from "./ui/text";
 import { colors, row } from "./ui/theme";
@@ -197,6 +200,14 @@ function App() {
               />
             </View>
 
+            <If when={!settings().input && !started()}>
+              <Empty
+                icon={glyph.image}
+                title="No folder chosen"
+                description="Pick the folder of images to convert. Every image in it is converted to WebP at the quality above."
+              />
+            </If>
+
             <If when={progress().error}>
               <Banner text={progress().error} />
             </If>
@@ -230,14 +241,17 @@ function App() {
               label="Advanced"
               icon={advanced() ? glyph.caretDown : glyph.caretRight}
               tone="ghost"
-              onPress={() => advanced.update((v) => !v)}
+              onPress={() => {
+                foldNext();
+                advanced.update((v) => !v);
+              }}
               style={{ alignSelf: "flex-start" }}
             />
-
-            <If when={advanced()}>
-              <Settings settings={settings()} disabled={running()} set={(key, value) => set(key, value)} />
-            </If>
           </View>
+
+          <If when={advanced()}>
+            <Settings settings={settings()} disabled={running()} set={(key, value) => set(key, value)} />
+          </If>
         </Scroll>
       </View>
     </Window>
@@ -439,9 +453,11 @@ function Settings(props: {
 }) {
   const s = () => props.settings;
   return (
-    <View style={{ gap: space[16] }}>
-      <Group title="Output">
-        <FormField label="Format">
+    <View style={{ borderTopWidth: 1, borderColor: colors().border }}>
+      <SectionHeader title="Output" />
+      <ListRow
+        title="Format"
+        trailing={
           <View style={{ ...row, gap: space[8] }}>
             <Chip
               label="WebP"
@@ -456,8 +472,14 @@ function Settings(props: {
               onPress={() => props.set("format", "avif")}
             />
           </View>
-        </FormField>
-        <FormField label="Overwrite existing">
+        }
+      >
+        {}
+      </ListRow>
+      <ListRow
+        title="Overwrite existing"
+        detail="Replace a file that is already there"
+        trailing={
           <ToggleSwitch
             testID="overwrite"
             label="Overwrite existing"
@@ -466,8 +488,12 @@ function Settings(props: {
             disabled={props.disabled}
             onChange={(v) => props.set("overwrite", v)}
           />
-        </FormField>
-        <FormField label="Keep folder structure">
+        }
+      />
+      <ListRow
+        title="Keep folder structure"
+        detail="Mirror the source tree in the output folder"
+        trailing={
           <ToggleSwitch
             testID="preserve-structure"
             label="Keep folder structure"
@@ -476,8 +502,12 @@ function Settings(props: {
             disabled={props.disabled}
             onChange={(v) => props.set("preserveStructure", v)}
           />
-        </FormField>
-        <FormField label="Re-encode WebP sources">
+        }
+      />
+      <ListRow
+        title="Re-encode WebP sources"
+        detail="Convert files that are already WebP"
+        trailing={
           <ToggleSwitch
             testID="reencode-webp"
             label="Re-encode WebP sources"
@@ -486,55 +516,82 @@ function Settings(props: {
             disabled={props.disabled}
             onChange={(v) => props.set("reencodeWebp", v)}
           />
-        </FormField>
-      </Group>
+        }
+      />
 
-      <Group title="Which files">
-        <FormField label="Extensions">
-          <Field
-            testID="formats"
-            label="Extensions"
-            value={s().formats}
-            placeholder="jpg, png"
-            compact
-            readonly={props.disabled}
-            onChange={(v) => props.set("formats", v)}
-          />
-        </FormField>
-        <FormField label="Skip under (KB)">
-          <Field
-            testID="min-size"
-            label="Skip under KB"
-            value={String(s().minSize)}
-            compact
-            readonly={props.disabled}
-            onChange={(v) => props.set("minSize", number(v))}
-          />
-        </FormField>
-        <FormField label="Skip over (MB)">
-          <Field
-            testID="max-size"
-            label="Skip over MB"
-            value={String(s().maxSize)}
-            compact
-            readonly={props.disabled}
-            onChange={(v) => props.set("maxSize", number(v))}
-          />
-        </FormField>
-      </Group>
+      <SectionHeader title="Which files" />
+      <ListRow
+        title="Extensions"
+        detail="Only these, comma separated"
+        trailing={
+          <View style={{ width: 140 }}>
+            <Field
+              testID="formats"
+              label="Extensions"
+              value={s().formats}
+              placeholder="jpg, png"
+              compact
+              readonly={props.disabled}
+              onChange={(v) => props.set("formats", v)}
+            />
+          </View>
+        }
+      />
+      <ListRow
+        title="Skip under"
+        detail="In kilobytes"
+        trailing={
+          <View style={{ width: 92 }}>
+            <Field
+              testID="min-size"
+              label="Skip under KB"
+              value={String(s().minSize)}
+              compact
+              readonly={props.disabled}
+              onChange={(v) => props.set("minSize", number(v))}
+            />
+          </View>
+        }
+      />
+      <ListRow
+        title="Skip over"
+        detail="In megabytes"
+        trailing={
+          <View style={{ width: 92 }}>
+            <Field
+              testID="max-size"
+              label="Skip over MB"
+              value={String(s().maxSize)}
+              compact
+              readonly={props.disabled}
+              onChange={(v) => props.set("maxSize", number(v))}
+            />
+          </View>
+        }
+      />
 
-      <Group title="Running">
-        <FormField label="Threads (0 = all)">
-          <Field
-            testID="threads"
-            label="Threads"
-            value={String(s().threads)}
-            compact
-            readonly={props.disabled}
-            onChange={(v) => props.set("threads", number(v))}
-          />
-        </FormField>
-        <FormField label="After a conversion">
+      <SectionHeader title="Running" />
+      <ListRow
+        title="Threads"
+        detail="0 uses every core"
+        trailing={
+          <View style={{ width: 92 }}>
+            <Field
+              testID="threads"
+              label="Threads"
+              value={String(s().threads)}
+              compact
+              readonly={props.disabled}
+              onChange={(v) => props.set("threads", number(v))}
+            />
+          </View>
+        }
+      />
+      <ListRow
+        title="After a conversion"
+        detail={s().replaceInput === "off" ? "Keep the source file" : "Source files are removed after a successful conversion"}
+        detailLines={1}
+        trailing={
           <View style={{ ...row, gap: space[8] }}>
             <Chip
               label="Keep"
@@ -555,29 +612,8 @@ function Settings(props: {
               onPress={() => props.set("replaceInput", "delete")}
             />
           </View>
-        </FormField>
-        <If when={s().replaceInput !== "off"}>
-          <View style={{ ...row, gap: space[4] }}>
-            <Icon name={glyph.warning} size={icon.sm} tone="red" />
-            <Label variant="caption" tone="red">
-              Source files are removed after a successful conversion
-            </Label>
-          </View>
-        </If>
-      </Group>
-    </View>
-  );
-}
-
-function Group(props: { title: string; children: JSX.Element }) {
-  const c = colors();
-  return (
-    <View style={{ gap: space[8] }}>
-      <View style={{ ...row, gap: space[8] }}>
-        <Caption text={props.title} />
-        <View style={{ flex: 1, height: 1, backgroundColor: c.border }} />
-      </View>
-      <View style={{ gap: space[8] }}>{props.children}</View>
+        }
+      />
     </View>
   );
 }
