@@ -9,7 +9,6 @@ import { Field, FormField } from "./ui/input";
 import { ToggleSwitch } from "./ui/selection";
 import { Card, Separator } from "./ui/surface";
 import { ListRow, SectionHeader } from "./ui/list-row";
-import { Empty } from "./ui/empty";
 import { foldNext } from "./ui/motion";
 import { Icon } from "./ui/icon";
 import { Caption, Label } from "./ui/text";
@@ -117,7 +116,7 @@ function App() {
   return (
     <Window id="main">
       <View style={{ flex: 1, backgroundColor: c.canvas }}>
-        <Header progress={progress()} scan={scan()} />
+        <Header progress={progress()} scan={scan()} chosen={!!settings().input} />
         <Bar running={running()} finished={done()} percent={percent(progress())} />
 
         <Scroll style={{ flex: 1 }}>
@@ -200,14 +199,6 @@ function App() {
               />
             </View>
 
-            <If when={!settings().input && !started()}>
-              <Empty
-                icon={glyph.image}
-                title="No folder chosen"
-                description="Pick the folder of images to convert. Every image in it is converted to WebP at the quality above."
-              />
-            </If>
-
             <If when={progress().error}>
               <Banner text={progress().error} />
             </If>
@@ -258,7 +249,7 @@ function App() {
   );
 }
 
-function Header(props: { progress: Progress; scan: Scan }) {
+function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
   const c = colors();
   return (
     <View
@@ -287,6 +278,11 @@ function Header(props: { progress: Progress; scan: Scan }) {
       <If when={props.scan.files > 0 && props.progress.total === 0}>
         <Label testID="scan-result" variant="caption" tone="muted">
           {props.scan.files + " files · " + formatBytes(props.scan.bytes)}
+        </Label>
+      </If>
+      <If when={!props.chosen && props.progress.total === 0}>
+        <Label variant="caption" tone="faint">
+          Choose a folder to begin
         </Label>
       </If>
     </View>
