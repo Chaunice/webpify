@@ -50,15 +50,15 @@ pub struct LogEntry {
 
 #[derive(JsObject, Default, Clone)]
 pub struct Progress {
-        pub total: f64,
-        pub processed: f64,
-        pub failed: f64,
-        pub done: f64,
-        pub error: String,
-        pub summary: String,
-        pub log: Vec<LogEntry>,
-        pub failed_log: Vec<LogEntry>,
-        pub grown: f64,
+    pub total: f64,
+    pub processed: f64,
+    pub failed: f64,
+    pub done: f64,
+    pub error: String,
+    pub summary: String,
+    pub log: Vec<LogEntry>,
+    pub failed_log: Vec<LogEntry>,
+    pub grown: f64,
 }
 
 fn current() -> &'static Mutex<Option<Arc<Run>>> {
@@ -104,11 +104,13 @@ impl ProgressReporter for RunReporter {
         } else {
             0.0
         };
-        self.0.publish(|p| p.log.push(LogEntry {
-            path: file_path.to_string(),
-            saved: saved.round() as i32,
-            failed: false,
-        }));
+        self.0.publish(|p| {
+            p.log.push(LogEntry {
+                path: file_path.to_string(),
+                saved: saved.round() as i32,
+                failed: false,
+            })
+        });
     }
 
     fn report_grown(&self, _file_path: &str) {
@@ -221,11 +223,7 @@ impl Convert {
         let Some(run) = slot.as_ref().and_then(|s| s.as_ref().cloned()) else {
             return Progress::default();
         };
-        let mut p = run
-            .progress
-            .lock()
-            .map(|p| p.clone())
-            .unwrap_or_default();
+        let mut p = run.progress.lock().map(|p| p.clone()).unwrap_or_default();
         // Read the counter at poll time: conversions run in parallel, so the
         // last increment can land after the publish that carried it.
         p.grown = run.grown.load(Ordering::Relaxed) as f64;
@@ -233,10 +231,10 @@ impl Convert {
     }
 
     pub async fn save_report(dir: String, format: String) -> String {
-        let report = current()
-            .lock()
-            .ok()
-            .and_then(|slot| slot.as_ref().and_then(|r| r.report.lock().ok().and_then(|g| g.clone())));
+        let report = current().lock().ok().and_then(|slot| {
+            slot.as_ref()
+                .and_then(|r| r.report.lock().ok().and_then(|g| g.clone()))
+        });
         let Some(report) = report else {
             return "no finished run to report on".to_owned();
         };
@@ -246,10 +244,12 @@ impl Convert {
             _ => ReportFormat::Json,
         };
         let dir = PathBuf::from(dir);
-        blocking(move || match webpify::generate_report(&report, &format, &dir) {
-            Ok(path) => path.display().to_string(),
-            Err(error) => format!("{error:#}"),
-        })
+        blocking(
+            move || match webpify::generate_report(&report, &format, &dir) {
+                Ok(path) => path.display().to_string(),
+                Err(error) => format!("{error:#}"),
+            },
+        )
         .await
         .unwrap_or_else(|error| format!("report task failed: {error}"))
     }
@@ -265,7 +265,11 @@ impl Convert {
 
 /// Counts every file under the folder and says why the run would be empty, so
 /// pressing Count files never answers with nothing at all.
-fn why_empty(input: &std::path::Path, discovery: &DiscoveryOptions, found: usize) -> (usize, String) {
+fn why_empty(
+    input: &std::path::Path,
+    discovery: &DiscoveryOptions,
+    found: usize,
+) -> (usize, String) {
     let mut total = 0usize;
     let mut webp = 0usize;
     let mut images = 0usize;
@@ -324,7 +328,7 @@ fn to_conversion(o: &Options) -> ConversionOptions {
         } else {
             CompressionMode::Lossy
         },
-        threads: (o.threads > 0.0).then(|| o.threads as usize),
+        threads: (o.threads > 0.0).then_some(o.threads as usize),
         formats: if formats.is_empty() {
             built.formats.clone()
         } else {
@@ -332,7 +336,7 @@ fn to_conversion(o: &Options) -> ConversionOptions {
         },
         overwrite: o.overwrite,
         preserve_structure: o.preserve_structure,
-        max_size: (o.max_size > 0.0).then(|| o.max_size as u64),
+        max_size: (o.max_size > 0.0).then_some(o.max_size as u64),
         min_size: o.min_size.max(0.0) as u64,
         replace_input: match o.replace_input.as_str() {
             "recycle" => ReplaceInputMode::Recycle,

@@ -17,10 +17,7 @@ pub enum ConvertedSizes {
     },
     /// The encode grew the file, so it was removed. `would_be` is what it
     /// measured before deletion, for the report.
-    Skipped {
-        original_size: u64,
-        would_be: u64,
-    },
+    Skipped { original_size: u64, would_be: u64 },
 }
 
 pub struct ImageConverter {
@@ -49,11 +46,7 @@ impl ImageConverter {
     /// Encodes one image. `Skipped` means the result would not have been
     /// smaller than the input: batch conversion exists to save space, so a
     /// larger file is written, measured and thrown away rather than kept.
-    pub fn convert_to_webp(
-        &self,
-        input_path: &Path,
-        output_path: &Path,
-    ) -> Result<ConvertedSizes> {
+    pub fn convert_to_webp(&self, input_path: &Path, output_path: &Path) -> Result<ConvertedSizes> {
         let original_size = std::fs::metadata(input_path)?.len();
 
         if self.dry_run {

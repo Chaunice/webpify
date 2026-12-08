@@ -264,7 +264,10 @@ impl WebpifyCore {
                 original_size,
                 compressed_size,
             }),
-            ConvertedSizes::Skipped { original_size, would_be } => {
+            ConvertedSizes::Skipped {
+                original_size,
+                would_be,
+            } => {
                 self.stats.record_skip();
                 log::info!(
                     "{} would have grown from {} to {} bytes; skipped",
