@@ -1,7 +1,7 @@
-import { mount, signal, View, Scroll } from "nsh";
+import { mount, signal, View, Scroll, windowSize } from "nsh";
 import type { JSX } from "nsh/types";
 import "./ui/fonts";
-import { Window } from "nsh/desktop";
+import { Window, displays } from "nsh/desktop";
 import { Convert, Picker, Options, Progress, Scan } from "webpify-native";
 import { Button } from "./ui/button";
 import { Chip } from "./ui/chip";
@@ -30,6 +30,15 @@ const empty: Progress = {
 
 function percent(p: Progress): number {
   return p.total > 0 ? Math.min(100, Math.round((p.processed / p.total) * 100)) : 0;
+}
+
+function initialSize() {
+  const screen = displays().find((d) => d.primary) ?? displays()[0];
+  const room = screen ? screen.visibleBounds.size : windowSize();
+  return {
+    width: Math.max(560, Math.min(1100, Math.round(room.width * 0.32))),
+    height: Math.max(420, Math.min(900, Math.round(room.height * 0.6))),
+  };
 }
 
 function number(text: string): number {
@@ -119,13 +128,13 @@ function App() {
   const done = () => progress().done >= 1 && !progress().error;
 
   return (
-    <Window id="main">
+    <Window id="main" defaultSize={initialSize()}>
       <View style={{ flex: 1, backgroundColor: c.canvas }}>
         <Header progress={progress()} scan={scan()} chosen={!!settings().input} />
         <Bar running={running()} finished={done()} percent={percent(progress())} />
 
         <Scroll style={{ flex: 1 }}>
-          <View style={{ padding: space[16], gap: space[12] }}>
+          <View style={{ padding: space[16], gap: space[12], width: "100%", maxWidth: 960 }}>
             <FormField label="Source folder">
               <PathRow
                 testID="input-folder"

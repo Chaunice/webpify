@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { Text, View, fontScale } from "nsh";
 import type { JSX } from "nsh/types";
 import { colors, defaultFont, defaultMonoFont, density } from "./theme";
 import { densities, opacity, space, tracking, weight, type TextVariant, typeScale } from "./tokens";
@@ -20,17 +20,18 @@ export function Label(props: LabelProps) {
   const c = colors();
   const role = () => props.variant ?? densities[density()].text;
   const face = () => typeScale[role()];
+  const scaled = () => face().size * fontScale();
   return (
     <Text
       testID={props.testID}
       style={{
         fontFamily: props.mono ? defaultMonoFont : defaultFont,
-        fontSize: face().size,
-        lineHeight: face().line,
+        fontSize: scaled(),
+        lineHeight: face().line * fontScale(),
         fontWeight: props.weight ?? weight.regular,
         color: c[props.tone ?? "ink"],
         numberOfLines: props.lines,
-        ...(props.tracking ? { letterSpacing: tracking[props.tracking] * face().size } : {}),
+        ...(props.tracking ? { letterSpacing: tracking[props.tracking] * scaled() } : {}),
         ...props.style,
       }}
     >
