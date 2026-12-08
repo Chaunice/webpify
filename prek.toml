@@ -1,0 +1,37 @@
+# Hooks that keep a mistake out of the history rather than out of a release.
+# Install once per clone: prek install
+# Run everything:        prek run --all-files
+#
+# `repo: builtin` hooks are prek's own Rust implementations: no Python, no
+# network, nothing to install.
+
+default_install_hook_types = ["pre-commit", "pre-push"]
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  # A generated fixture or a screenshot does not belong in a source repo. The
+  # default of 500 KB is generous for this one, whose largest file is 76 KB.
+  { id = "check-added-large-files", args = ["--maxkb=200"] },
+  # RSA, EC, DSA, OpenSSH and PGP blocks, rather than a list of token shapes
+  # that goes stale.
+  { id = "detect-private-key" },
+  { id = "check-merge-conflict" },
+  { id = "check-symlinks" },
+  { id = "check-case-conflict" },
+  { id = "check-illegal-windows-names" },
+  # The GUI's JSON and the workflows' YAML: a syntax error there breaks a
+  # release, not a compile.
+  { id = "check-json" },
+  { id = "check-yaml" },
+  { id = "check-toml" },
+  # Trailing whitespace and missing final newlines are noise in a diff.
+  # main.rs holds an ASCII banner whose right-hand spaces carry the shape.
+  { id = "trailing-whitespace", args = ["--markdown-linebreak-ext=md"], exclude = "^src/main\\.rs$" },
+  { id = "end-of-file-fixer" },
+]
+
+[[repos]]
+repo = "https://github.com/gitleaks/gitleaks"
+rev = "v8.28.0"
+hooks = [{ id = "gitleaks" }]

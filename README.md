@@ -153,6 +153,21 @@ throughput, and per-file errors.
 
 MIT — see [LICENSE](LICENSE).
 
+## Contributing
+
+Hooks keep generated fixtures, oversized files and credentials out of the
+history. They need [prek](https://github.com/j178/prek), a single binary with
+no Python:
+
+```sh
+curl -LsSf https://github.com/j178/prek/releases/latest/download/prek-installer.sh | sh
+prek install        # once per clone
+prek run --all-files
+```
+
+CI runs the same hooks in the `hooks` job, so a `--no-verify` commit still
+fails there.
+
 ## Acknowledgments
 
 - [image-rs](https://github.com/image-rs/image) — image decoding and AVIF encoding
