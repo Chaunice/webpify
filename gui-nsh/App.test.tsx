@@ -204,6 +204,33 @@ test("choosing a quality takes it out of lossless", async () => {
   expect(shown()).toBe("q65");
 });
 
+test("the settings panel uses the same text sizes as the rest", async () => {
+  // Regression: ListRow and SectionHeader fell back to the density default,
+  // body at 14, so every setting was two points larger than the main screen.
+  const app = await open("./App.tsx", { width: 900, height: 1400 });
+  await app.press("text:Advanced");
+  await app.waitFor("text:Overwrite existing");
+
+  for (const t of ["Output", "Format", "Overwrite existing", "Replace a file that is already there", "Threads"]) {
+    const style = app.spanStyle(`text:${t} >> nth=0`);
+    expect(style.fontSize).toBe(12);
+  }
+  const heading = app.spanStyle("text:Output >> nth=0");
+  const row = app.spanStyle("text:Format >> nth=0");
+  expect(heading.fontWeight).toBeGreaterThan(row.fontWeight);
+});
+
+test("no text is larger than a heading or smaller than a caption", async () => {
+  const app = await open("./App.tsx", { width: 900, height: 1400 });
+  await app.press("text:Advanced");
+  await app.waitFor("text:Threads");
+  for (const t of app.texts()) {
+    const style = app.spanStyle(`text:${t} >> nth=0`);
+    if (!style) continue;
+    expect([10, 12, 16]).toContain(Math.round(style.fontSize));
+  }
+});
+
 test("one row of buttons shares one height", async () => {
   // Regression: Start was control.lg (32) while Stop and Count files took the
   // default 24, so the primary action sat a size out from the two beside it.

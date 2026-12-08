@@ -46,7 +46,7 @@ export function ListRow(props: {
     <>
       {props.leading}
       <View style={{ flex: 1, minWidth: 0, gap: space[2] }}>
-        <Label weight={weight.regular}>{props.title}</Label>
+        <Label variant="small" weight={weight.regular}>{props.title}</Label>
         <If when={props.detail}>
           <Label variant="small" tone="muted" lines={props.detailLines ?? 2}>
             {props.detail}
@@ -114,7 +114,7 @@ export function SectionHeader(props: {
       >
         {props.leading}
         <View style={{ ...row, alignItems: "baseline", flex: 1, minWidth: 0, gap: space[8] }}>
-          <Label weight={weight.strong} lines={1} tone={props.muted ? "muted" : "ink"}>
+          <Label variant="small" weight={weight.strong} lines={1} tone={props.muted ? "muted" : "ink"}>
             {props.title}
           </Label>
           <If when={props.count !== undefined}>
