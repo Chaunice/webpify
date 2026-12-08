@@ -1,7 +1,8 @@
 import { mount, signal, Text, View, Scroll } from "nsh";
 import { Window } from "nsh/desktop";
-import { Input } from "nsh/base";
-import { Convert, Picker, Progress } from "webpify-native";
+import type { JSX } from "nsh/types";
+import { Input, Switch, Select } from "nsh/base";
+import { Convert, Picker, Options, Progress, Scan } from "webpify-native";
 
 
 const QUALITY_PRESETS = [
@@ -25,13 +26,32 @@ function percent(p: Progress): number {
 }
 
 function App() {
-  const input = signal("");
-  const output = signal("");
-  const quality = signal(80);
-  const lossless = signal(false);
+  const settings = signal<Options>({
+    input: "",
+    output: "",
+    quality: 80,
+    lossless: false,
+    format: "webp",
+    formats: "",
+    minSize: 0,
+    maxSize: 0,
+    overwrite: false,
+    preserveStructure: true,
+    reencodeWebp: false,
+    threads: 0,
+    replaceInput: "off",
+  });
   const running = signal(false);
   const progress = signal<Progress>(empty);
   const started = signal(false);
+  const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "" });
+  const settingsOpen = signal(false);
+
+  // Any change invalidates the last scan: it described the old settings.
+  function set<K extends keyof Options>(key: K, value: Options[K]) {
+    settings.update((s) => ({ ...s, [key]: value }));
+    scan.set({ files: 0, bytes: 0, skipped: 0, error: "" });
+  }
 
   let poller: ReturnType<typeof setInterval> | undefined;
 
@@ -41,13 +61,8 @@ function App() {
   }
 
   async function start() {
-    if (!input() || running()) return;
-    const refused = await Convert.start(
-      input(),
-      output() || input() + "/webp_output",
-      quality(),
-      lossless(),
-    );
+    if (!settings().input || running()) return;
+    const refused = await Convert.start(settings());
     if (refused) {
       progress.set({ ...empty, error: refused, done: 1 });
       return;
@@ -65,6 +80,10 @@ function App() {
     }, 150);
   }
 
+  async function preview() {
+    scan.set(await Convert.scan(settings()));
+  }
+
   return (
     <Window id="main">
       <View class="flex-1 bg-background">
@@ -79,39 +98,153 @@ function App() {
               <Folder
                 label="Source folder"
                 testID="input-folder"
-                value={input()}
+                value={settings().input}
                 placeholder="Choose a folder of images"
                 disabled={running()}
-                onPick={(path) => input.set(path)}
+                onPick={(path) => set("input", path)}
               />
               <Folder
                 label="Output folder"
                 testID="output-folder"
-                value={output()}
-                placeholder={input() ? `${input()}/webp_output` : "Alongside the source, in webp_output"}
+                value={settings().output}
+                placeholder={
+                  settings().input
+                    ? `${settings().input}/webp_output`
+                    : "Alongside the source, in webp_output"
+                }
                 disabled={running()}
-                onPick={(path) => output.set(path)}
+                onPick={(path) => set("output", path)}
               />
             </View>
 
-            <View class="gap-2 rounded-(--radius) border border-border bg-card p-4">
-              <Text class="text-sm text-muted-foreground">Quality</Text>
+            <View class="gap-3 rounded-(--radius) border border-border bg-card p-4">
+              <View class="flex-row items-center justify-between">
+                <Text class="text-sm text-muted-foreground">Quality</Text>
+                <Text class="text-sm font-medium text-foreground">
+                  {settings().lossless ? "lossless" : settings().quality}
+                </Text>
+              </View>
               <View class="flex-row flex-wrap gap-2">
                 {QUALITY_PRESETS.map((preset) => (
                   <Choice
                     label={`${preset.label} · ${preset.quality}`}
-                    selected={quality() === preset.quality && !lossless()}
-                    disabled={running() || lossless()}
-                    onPress={() => quality.set(preset.quality)}
+                    testID={`quality-${preset.quality}`}
+                    selected={settings().quality === preset.quality && !settings().lossless}
+                    disabled={running() || settings().lossless}
+                    onPress={() => set("quality", preset.quality)}
                   />
                 ))}
                 <Choice
                   label="Lossless"
-                  selected={lossless()}
+                  testID="quality-lossless"
+                  selected={settings().lossless}
                   disabled={running()}
-                  onPress={() => lossless.update((v) => !v)}
+                  onPress={() => set("lossless", !settings().lossless)}
                 />
               </View>
+              <Text class="text-xs text-muted-foreground">
+                {settings().lossless
+                  ? "Pixel-perfect output. Usually larger than the source, and slower."
+                  : "Higher keeps more detail. 80 is the usual compromise."}
+              </Text>
+            </View>
+
+            <View class="rounded-(--radius) border border-border bg-card">
+              <View
+                role="button"
+                class="flex-row items-center justify-between p-4 active:bg-accent"
+                onPress={() => settingsOpen.update((v) => !v)}
+              >
+                <Text class="text-sm text-foreground">Advanced settings</Text>
+                <Text class="text-sm text-muted-foreground">{settingsOpen() ? "Hide" : "Show"}</Text>
+              </View>
+
+              <If when={settingsOpen()}>
+                <View class="gap-4 border-t border-border p-4">
+                  <Row label="Output format" hint="AVIF is smaller but much slower, and has no lossless mode.">
+                    <View testID="format">
+                    <Select
+                      value={settings().format}
+                      items={[
+                        { value: "webp", title: "WebP" },
+                        { value: "avif", title: "AVIF" },
+                      ]}
+                      onChange={({ value }) => value && set("format", value)}
+                      class="w-40"
+                    />
+                    </View>
+                  </Row>
+
+                  <Toggle
+                    label="Overwrite existing files"
+                    hint="Off, a file that already has an output is skipped."
+                    testID="overwrite"
+                    checked={settings().overwrite}
+                    disabled={running()}
+                    onChange={(v) => set("overwrite", v)}
+                  />
+                  <Toggle
+                    label="Keep folder structure"
+                    hint="Reproduce the source's subdirectories under the output."
+                    testID="preserve-structure"
+                    checked={settings().preserveStructure}
+                    disabled={running()}
+                    onChange={(v) => set("preserveStructure", v)}
+                  />
+                  <Toggle
+                    label="Re-encode existing WebP"
+                    hint="Off, .webp sources are left alone."
+                    testID="reencode-webp"
+                    checked={settings().reencodeWebp}
+                    disabled={running()}
+                    onChange={(v) => set("reencodeWebp", v)}
+                  />
+
+                  <Row label="Formats" hint="Comma-separated extensions, or empty for every supported one.">
+                    <Input
+                      testID="formats"
+                      value={settings().formats}
+                      placeholder="jpg, png, tiff"
+                      readonly={running()}
+                      autoCorrect={false}
+                      autoCapitalize="none"
+                      onChange={({ value }) => set("formats", value)}
+                      class="w-56 rounded-(--radius) border border-input bg-background px-3 py-2 text-sm font-mono text-foreground"
+                    />
+                  </Row>
+
+                  <Row label="Skip smaller than" hint="In KB. 0 keeps every size.">
+                    <NumberField testID="min-size" value={settings().minSize} onChange={(v) => set("minSize", v)} />
+                  </Row>
+                  <Row label="Skip larger than" hint="In MB. 0 means no limit.">
+                    <NumberField testID="max-size" value={settings().maxSize} onChange={(v) => set("maxSize", v)} />
+                  </Row>
+                  <Row label="Threads" hint="0 uses every core.">
+                    <NumberField testID="threads" value={settings().threads} onChange={(v) => set("threads", v)} />
+                  </Row>
+
+                  <Row label="After converting" hint="What to do with each source once its output is written.">
+                    <View testID="replace-input">
+                    <Select
+                      value={settings().replaceInput}
+                      items={[
+                        { value: "off", title: "Keep the source" },
+                        { value: "recycle", title: "Move to the recycle bin" },
+                        { value: "delete", title: "Delete it" },
+                      ]}
+                      onChange={({ value }) => value && set("replaceInput", value)}
+                      class="w-56"
+                    />
+                    </View>
+                  </Row>
+
+                  <If when={settings().replaceInput !== "off"}>
+                    <Text class="text-xs text-destructive">
+                      Sources will be removed once their conversion succeeds. This cannot be undone.
+                    </Text>
+                  </If>
+                </View>
+              </If>
             </View>
 
             <View class="flex-row items-center gap-3">
@@ -120,9 +253,9 @@ function App() {
                 classList={{
                   "rounded-(--radius) bg-primary px-5 py-2.5 active:opacity-90": !running(),
                   "rounded-(--radius) bg-muted px-5 py-2.5": running(),
-                  "opacity-50": !input(),
+                  "opacity-50": !settings().input,
                 }}
-                disabled={!input() || running()}
+                disabled={!settings().input || running()}
                 onPress={() => void start()}
               >
                 <Text
@@ -133,6 +266,18 @@ function App() {
                 >
                   {running() ? "Converting…" : "Start"}
                 </Text>
+              </View>
+
+              <View
+                role="button"
+                classList={{
+                  "rounded-(--radius) border border-border px-4 py-2.5 active:bg-accent": true,
+                  "opacity-50": !settings().input || running(),
+                }}
+                disabled={!settings().input || running()}
+                onPress={() => void preview()}
+              >
+                <Text class="text-sm text-foreground">Count files</Text>
               </View>
 
               <If when={running()}>
@@ -153,6 +298,17 @@ function App() {
               <Text class="text-sm text-muted-foreground">{statusLine(progress())}</Text>
             </View>
 
+            <If when={scan().error}>
+              <View class="rounded-(--radius) bg-destructive/10 p-3">
+                <Text class="text-sm text-destructive">{scan().error}</Text>
+              </View>
+            </If>
+            <If when={!scan().error && scan().files > 0}>
+              <Text testID="scan-result" class="text-sm text-muted-foreground">
+                {`${scan().files} files, ${formatBytes(scan().bytes)} in total`}
+              </Text>
+            </If>
+
             <If when={progress().error}>
               <View class="rounded-(--radius) bg-destructive/10 p-3">
                 <Text class="text-sm text-destructive">{progress().error}</Text>
@@ -168,9 +324,7 @@ function App() {
                   />
                 </View>
                 <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">
-                    {countsLine(progress())}
-                  </Text>
+                  <Text class="text-xs text-muted-foreground">{countsLine(progress())}</Text>
                   <Text class="text-xs text-muted-foreground">{percent(progress())}%</Text>
                 </View>
               </View>
@@ -251,7 +405,76 @@ function Folder(props: {
   );
 }
 
-function Choice(props: { label: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} kB`;
+  return `${bytes} B`;
+}
+
+function Row(props: { label: string; hint?: string; children: JSX.Element }) {
+  return (
+    <View class="gap-1.5">
+      <Text class="text-sm text-foreground">{props.label}</Text>
+      <If when={props.hint}>
+        <Text class="text-xs text-muted-foreground">{props.hint}</Text>
+      </If>
+      {props.children}
+    </View>
+  );
+}
+
+function Toggle(props: {
+  label: string;
+  hint?: string;
+  testID?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <View
+      testID={props.testID}
+      role="button"
+      accessibilityLabel={props.label}
+      disabled={props.disabled}
+      classList={{
+        "flex-row items-center justify-between gap-4 rounded-(--radius) p-1 -m-1 active:bg-accent": true,
+        "opacity-50": props.disabled,
+      }}
+      onPress={() => props.onChange(!props.checked)}
+    >
+      <View class="flex-1 gap-0.5">
+        <Text class="text-sm text-foreground">{props.label}</Text>
+        <If when={props.hint}>
+          <Text class="text-xs text-muted-foreground">{props.hint}</Text>
+        </If>
+      </View>
+      <Switch
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={({ checked }) => props.onChange(checked)}
+      />
+    </View>
+  );
+}
+
+function NumberField(props: { testID?: string; value: number; onChange: (value: number) => void }) {
+  return (
+    <Input
+      testID={props.testID}
+      value={String(props.value)}
+      autoCorrect={false}
+      autoCapitalize="none"
+      onChange={({ value }) => {
+        const parsed = Number(value.replace(/[^0-9.]/g, ""));
+        props.onChange(Number.isFinite(parsed) ? parsed : 0);
+      }}
+      class="w-24 rounded-(--radius) border border-input bg-background px-3 py-2 text-sm font-mono text-foreground"
+    />
+  );
+}
+
+function Choice(props: { label: string; testID?: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <View
       role="button"

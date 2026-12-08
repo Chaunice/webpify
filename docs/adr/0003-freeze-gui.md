@@ -31,3 +31,10 @@ GUI's shape is out of scope unless this ADR is superseded.
   what this ADR freezes.
 - Windows stays a supported target, so the GUI must still compile and launch
   there; the freeze is about features, not about dropping the platform.
+
+## Superseded in part
+
+ADR-0005 replaces the freeze for a new frontend: the GUI is being rewritten on
+Native Shell in `gui-nsh/`, and new GUI capability lands there. This ADR's
+reasoning still governs `src/gui.rs`, which stays frozen and untested until the
+NSH GUI reaches parity, then is deleted.

@@ -22,6 +22,7 @@ test("the UI renders before anything runs", async () => {
   const app = await open("./App.tsx");
   expect(app.texts()).toContain("Webpify");
   expect(app.texts().join("\n")).toContain("Quality");
+  expect(app.texts().join("\n")).toContain("Advanced settings");
 });
 
 test("converts the fixture folder and reports what it did", async () => {
@@ -79,4 +80,51 @@ test("muted labels keep enough contrast to read", async () => {
   // and the labels vanished. Theme tokens carry their own contrast.
   const label = app.spanStyle("text:Source folder");
   expect(label.color).toBe("#737373ff");
+});
+
+test("an existing output is only skipped while Overwrite is off", async () => {
+  const out = outputDir();
+  const first = await open("./App.tsx");
+  await first.type("id:input-folder", FIXTURE);
+  await first.type("id:output-folder", out);
+  await first.press("text:Start");
+  await waitForSummary(first);
+
+  const second = await open("./App.tsx");
+  await second.type("id:input-folder", FIXTURE);
+  await second.type("id:output-folder", out);
+  await second.press("text:Advanced settings");
+  await second.waitFor("label:Overwrite existing files");
+  await second.press("label:Overwrite existing files");
+  await second.press("text:Start");
+
+  const text = await waitForSummary(second);
+  expect(text).toMatch(/3 converted, 0 failed, 0 skipped/);
+});
+
+test("the size filter decides which files a run sees", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  // The fixture is 37 kB, 32 kB and 14 kB: 35 kB keeps only a.jpg.
+  await app.press("text:Advanced settings");
+  await app.waitFor("id:min-size");
+  await app.type("id:min-size", "35");
+  await app.submit("id:min-size");
+  await app.press("text:Count files");
+
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
+  const text = app.texts().join("\n");
+  expect(text).toMatch(/1 files,/);
+});
+
+test("counting files leaves the folder alone", async () => {
+  const out = outputDir();
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", out);
+  await app.press("text:Count files");
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
+  expect(app.texts().join("\n")).toMatch(/3 files,/);
+  // Nothing was written: a count is not a run.
+  expect(app.texts().join("\n")).not.toContain("converted,");
 });

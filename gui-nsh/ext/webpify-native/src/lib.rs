@@ -4,11 +4,52 @@ use nsh_core::prelude::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use webpify::{CompressionMode, ConversionOptions, ProgressReporter, WebpifyCore};
+use webpify::{
+    CompressionMode, ConversionOptions, OutputFormat, ProgressReporter, ReplaceInputMode,
+    WebpifyCore, discovery::{DiscoveryOptions, discover_files},
+};
 
 #[native_module("webpify-native")]
 fn native(registry: &mut Registry) {
     registry.module::<Convert>().module::<Picker>();
+}
+
+#[derive(JsObject, Default, Clone)]
+pub struct Options {
+    /// Folder of images to read.
+    pub input: String,
+    /// Where the webp files go; empty means `<input>/webp_output`.
+    pub output: String,
+    /// 0 to 100: quantisation strength when lossy, effort when lossless.
+    pub quality: f64,
+    /// Pixel-perfect output, frequently larger than the input.
+    pub lossless: bool,
+    /// `webp` or `avif`. AVIF has no lossless path.
+    pub format: String,
+    /// Comma-separated extensions, or empty for every supported format.
+    pub formats: String,
+    /// Skip files smaller than this, in KB; 0 reads every size.
+    pub min_size: f64,
+    /// Skip files larger than this, in MB; 0 means no limit.
+    pub max_size: f64,
+    /// Replace an output that already exists.
+    pub overwrite: bool,
+    /// Keep the source folder's subdirectories under the output.
+    pub preserve_structure: bool,
+    /// Also convert existing .webp files.
+    pub reencode_webp: bool,
+    /// Parallel threads; 0 uses every core.
+    pub threads: f64,
+    /// `off`, `recycle` or `delete`: what happens to a source once converted.
+    pub replace_input: String,
+}
+
+#[derive(JsObject, Default, Clone)]
+pub struct Scan {
+    pub files: f64,
+    pub bytes: f64,
+    pub skipped: f64,
+    pub error: String,
 }
 
 #[derive(JsObject, Default, Clone)]
@@ -85,7 +126,7 @@ impl Convert {
     ///
     /// `async` so it runs as a task: the runtime's thread helpers are only
     /// available inside one.
-    pub async fn start(input: String, output: String, quality: i32, lossless: bool) -> String {
+    pub async fn start(options: Options) -> String {
         if busy() {
             return "a conversion is already running".to_owned();
         }
@@ -97,20 +138,10 @@ impl Convert {
             *slot = Some(run.clone());
         }
 
-        let options = ConversionOptions {
-            input_dir: PathBuf::from(&input),
-            output_dir: Some(PathBuf::from(&output)),
-            quality: quality.clamp(0, 100) as u8,
-            mode: if lossless {
-                CompressionMode::Lossless
-            } else {
-                CompressionMode::Lossy
-            },
-            min_size: 0,
-            ..ConversionOptions::default()
-        };
-
+        let options = to_conversion(&options);
         let reporter = Arc::clone(&run);
+        // Not awaited: the work runs on the blocking pool either way, and the
+        // UI polls for progress instead of waiting for the run to end.
         drop(blocking(move || {
             let mut core = WebpifyCore::new(options);
             let result = core.run_with_progress(Some(Box::new(RunReporter(reporter.clone()))));
@@ -135,6 +166,32 @@ impl Convert {
         String::new()
     }
 
+    /// What `start` would convert, without converting it: the dry run the
+    /// GUI needs to say how much work a folder is before paying for it.
+    pub async fn scan(options: Options) -> Scan {
+        let options = to_conversion(&options);
+        blocking(move || {
+            let discovery = DiscoveryOptions::from(&options);
+            match discover_files(&options.input_dir, &discovery) {
+                Ok(files) => Scan {
+                    files: files.len() as f64,
+                    bytes: files.iter().map(|f| f.size).sum::<u64>() as f64,
+                    skipped: 0.0,
+                    error: String::new(),
+                },
+                Err(error) => Scan {
+                    error: format!("{error:#}"),
+                    ..Scan::default()
+                },
+            }
+        })
+        .await
+        .unwrap_or_else(|error| Scan {
+            error: format!("scan failed: {error}"),
+            ..Scan::default()
+        })
+    }
+
     /// What the run has published so far; empty when none has started.
     pub fn poll() -> Progress {
         current()
@@ -157,6 +214,52 @@ impl Convert {
         {
             run.cancelled.store(true, Ordering::Relaxed);
         }
+    }
+}
+
+/// The UI's flat fields as the library's options. Kept in one place so the
+/// two descriptions of a run cannot drift.
+fn to_conversion(o: &Options) -> ConversionOptions {
+    let formats: Vec<String> = o
+        .formats
+        .split(',')
+        .map(|f| f.trim().trim_start_matches('.').to_lowercase())
+        .filter(|f| !f.is_empty())
+        .collect();
+    let built = ConversionOptions::default();
+    ConversionOptions {
+        input_dir: PathBuf::from(&o.input),
+        output_dir: (!o.output.is_empty()).then(|| PathBuf::from(&o.output)),
+        quality: o.quality.clamp(0.0, 100.0) as u8,
+        mode: if o.lossless {
+            CompressionMode::Lossless
+        } else {
+            CompressionMode::Lossy
+        },
+        threads: (o.threads > 0.0).then(|| o.threads as usize),
+        formats: if formats.is_empty() {
+            built.formats.clone()
+        } else {
+            formats
+        },
+        overwrite: o.overwrite,
+        preserve_structure: o.preserve_structure,
+        max_size: (o.max_size > 0.0).then(|| o.max_size as u64),
+        min_size: o.min_size.max(0.0) as u64,
+        replace_input: match o.replace_input.as_str() {
+            "recycle" => ReplaceInputMode::Recycle,
+            "delete" => ReplaceInputMode::Delete,
+            _ => ReplaceInputMode::Off,
+        },
+        reencode_webp: o.reencode_webp,
+        dry_run: false,
+        generate_report: false,
+        output_format: if o.format.eq_ignore_ascii_case("avif") {
+            OutputFormat::Avif
+        } else {
+            OutputFormat::Webp
+        },
+        ..built
     }
 }
 

@@ -8,8 +8,9 @@ egui's self-drawn ones.
 is the only place that touches the conversion:
 
 ```text
-App.tsx                        the single-page main path
-ext/webpify-native/src/lib.rs  Convert (start / poll / cancel), Picker (folder)
+App.tsx                        the UI: main path, settings, progress, log
+theme.json                     design tokens (font, radius, colours, light/dark)
+ext/webpify-native/src/lib.rs  Convert (start / scan / poll / cancel), Picker
 webpify (../../src)            the library this crate depends on, path = ../..
 ```
 
@@ -26,6 +27,22 @@ change is under a second.
 
 Linux needs GTK 4.14+; Windows needs Windows 10 1809+. `nsh` itself installs to
 `~/.nsh`, linked at `~/.local/bin/nsh`.
+
+## What it does
+
+The main path and every `ConversionOptions` field the CLI exposes:
+
+- source and output folder, picked with the system panel or typed
+- quality presets and lossless; output format WebP or AVIF
+- overwrite, keep folder structure, re-encode existing WebP
+- extension filter, minimum and maximum size, thread count
+- what happens to a source once it converted: keep, recycle, or delete
+- "Count files", which scans with the same discovery rules as a run and
+  reports how many files and how many bytes a run would take on, without
+  writing anything
+
+Not ported yet from the egui GUI: report generation (JSON/CSV/HTML) and the
+config-file viewer. The egui GUI stays until those land.
 
 ## How the conversion runs
 
