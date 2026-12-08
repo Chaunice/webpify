@@ -2,6 +2,7 @@ import { effect, keymap, mount, signal, View, Scroll, windowSize } from "nsh";
 import type { JSX } from "nsh/types";
 import "./ui/fonts";
 import { Window, displays } from "nsh/desktop";
+import { AlertDialog } from "nsh/base";
 import { Convert, Picker, Options, Progress, Scan, LogEntry } from "webpify-native";
 import { Button } from "./ui/button";
 import { Chip } from "./ui/chip";
@@ -32,6 +33,7 @@ const empty: Progress = {
   grown: 0,
   bytesBefore: 0,
   bytesAfter: 0,
+  elapsedMs: 0,
 };
 
 function savedBytes(p: Progress): number {
@@ -89,18 +91,34 @@ function App() {
   const running = signal(false);
   const progress = signal<Progress>(empty);
   const started = signal(false);
-  const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "", note: "" });
+  const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
   const reportPath = signal("");
   const advanced = signal(false);
 
   function set<K extends keyof Options>(key: K, value: Options[K]) {
     settings.update((s) => ({ ...s, [key]: value }));
-    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "" });
+    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
+  }
+
+  async function chooseReplacement(mode: string) {
+    if (mode === "delete" && settings().replaceInput !== "delete") {
+      const answer = await AlertDialog.show({
+        title: "Delete the originals?",
+        description:
+          "After each successful conversion the source file is deleted, not recycled. This cannot be undone.",
+        actions: [
+          { id: "cancel", label: "Keep originals", role: "cancel" },
+          { id: "delete", label: "Delete them", role: "destructive" },
+        ],
+      });
+      if (answer.action !== "delete") return;
+    }
+    set("replaceInput", mode);
   }
 
   function chooseQuality(quality: number) {
     settings.update((s) => ({ ...s, quality, lossless: false }));
-    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "" });
+    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
   }
 
   let poller: ReturnType<typeof setInterval> | undefined;
@@ -248,7 +266,8 @@ function App() {
               <View testID="scan-result" style={{ ...row, gap: space[8], flexWrap: "wrap" }}>
                 <If when={scan().files > 0}>
                   <Label variant="small" tone="mutedInk">
-                    {`${scan().files} files · ${formatBytes(scan().bytes)}`}
+                    {`${scan().files} files · ${formatBytes(scan().bytes)}` +
+                      (scan().estimatedSaved > 0 ? ` ≈ save ${formatBytes(scan().estimatedSaved)}` : "")}
                   </Label>
                 </If>
                 <If when={scan().files > 0 && scan().skipped > 0}>
@@ -284,9 +303,17 @@ function App() {
             </If>
 
             <If when={reportPath()}>
-              <Label testID="report-path" variant="caption" tone="muted" mono>
-                {reportPath()}
-              </Label>
+              <View testID="report-saved" style={{ ...row, gap: space[8] }}>
+                <Icon name={glyph.check} size={icon.sm} tone="green" />
+                <Label variant="small" tone="green">
+                  Report saved
+                </Label>
+                <View style={{ flexShrink: 1, minWidth: 0 }}>
+                  <Label testID="report-path" variant="caption" tone="faint" mono lines={1}>
+                    {reportPath()}
+                  </Label>
+                </View>
+              </View>
             </If>
 
             <If when={started() && progress().log.length > 0}>
@@ -306,7 +333,12 @@ function App() {
           </View>
 
           <If when={advanced()}>
-            <Settings settings={settings()} disabled={running()} set={(key, value) => set(key, value)} />
+            <Settings
+              settings={settings()}
+              disabled={running()}
+              set={(key, value) => set(key, value)}
+              confirmReplacement={(mode) => void chooseReplacement(mode)}
+            />
           </If>
         </Scroll>
       </View>
@@ -466,6 +498,11 @@ function Result(props: { progress: Progress; finished: boolean; onSave: (format:
                 formatBytes(savedBytes(props.progress))}
             </Label>
           </If>
+          <If when={props.progress.elapsedMs > 0}>
+            <Label variant="caption" tone="faint" mono>
+              {"in " + (props.progress.elapsedMs / 1000).toFixed(1) + " s"}
+            </Label>
+          </If>
           <If when={props.progress.grown > 0}>
             <Label variant="small" tone="warningInk">
               {`${props.progress.grown} skipped: converting them would make them bigger`}
@@ -526,6 +563,15 @@ function LogPanel(props: { log: LogEntry[] }) {
 
 function LogRow(props: { entry: LogEntry }) {
   const c = colors();
+  const reason = () => {
+    // "Failed to convert /a/b.jpg: Failed to read image: /a/b.jpg: Format
+    // error decoding Jpeg: ..." - the path repeats and the message may carry
+    // newlines, so take the clause that says what actually went wrong.
+    const flat = props.entry.error.split("\n").join(" ").trim();
+    const clauses = flat.split(": ").map((part) => part.trim()).filter(Boolean);
+    const text = clauses.find((part) => /error|decod|format|unsupport/i.test(part)) ?? clauses.slice(-1)[0] ?? flat;
+    return text.length > 70 ? text.slice(0, 70) + "\u2026" : text;
+  };
   return (
     <View
       style={{
@@ -537,11 +583,21 @@ function LogRow(props: { entry: LogEntry }) {
         borderColor: c.border,
       }}
     >
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flexShrink: 1, minWidth: 0, maxWidth: "55%" }}>
         <Label variant="caption" tone={props.entry.failed ? "red" : "mutedInk"} mono lines={1}>
           {shortPath(props.entry.path)}
         </Label>
       </View>
+      <If when={props.entry.failed && !!props.entry.error}>
+        <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+          <Label variant="caption" tone="faint" lines={1}>
+            {reason()}
+          </Label>
+        </View>
+      </If>
+      <If when={!props.entry.failed}>
+        <View style={{ flex: 1 }} />
+      </If>
       <Label
         variant="caption"
         mono
@@ -557,6 +613,7 @@ function Settings(props: {
   settings: Options;
   disabled?: boolean;
   set: <K extends keyof Options>(key: K, value: Options[K]) => void;
+  confirmReplacement: (mode: string) => void;
 }) {
   const s = () => props.settings;
   return (
@@ -704,19 +761,20 @@ function Settings(props: {
               label="Keep"
               selected={s().replaceInput === "off"}
               disabled={props.disabled}
-              onPress={() => props.set("replaceInput", "off")}
+              onPress={() => props.confirmReplacement("off")}
             />
             <Chip
               label="Recycle"
               selected={s().replaceInput === "recycle"}
               disabled={props.disabled}
-              onPress={() => props.set("replaceInput", "recycle")}
+              onPress={() => props.confirmReplacement("recycle")}
             />
             <Chip
+              testID="replace-delete"
               label="Delete"
               selected={s().replaceInput === "delete"}
               disabled={props.disabled}
-              onPress={() => props.set("replaceInput", "delete")}
+              onPress={() => props.confirmReplacement("delete")}
             />
           </View>
         }

@@ -4,6 +4,7 @@ import { expect, open, test } from "nsh/test";
 const FIXTURE = "/home/chaunice/Code/webpify/gui-nsh/.fixtures";
 const EMPTY = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/empty";
 const ALL_WEBP = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/webp_only";
+const BROKEN = "/home/chaunice/Code/webpify/gui-nsh/fixtures-broken";
 
 let run = 0;
 function outputDir(): string {
@@ -85,6 +86,54 @@ test("skips files it already converted instead of counting them as done", async 
   expect(text).toContain("0 of 3");
 });
 
+test("a file that fails says why, not just that it failed", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", BROKEN);
+  await app.type("id:output-folder", outputDir());
+  await app.press("text:Start");
+  await waitForSummary(app);
+  const texts = app.texts();
+  expect(texts).toContain("failed");
+  expect(texts.some((t) => t.includes("decod"))).toBe(true);
+});
+
+test("switching to Delete asks before it can destroy originals", async () => {
+  const app = await open("./App.tsx");
+  const seen: string[] = [];
+  app.onDialog((dialog) => {
+    seen.push(dialog.title ?? "");
+    return "Keep originals";
+  });
+  await app.press("text:Advanced");
+  await app.waitFor("id:replace-delete");
+  await app.press("id:replace-delete");
+  expect(seen.length).toBe(1);
+  expect(seen[0]).toContain("Delete");
+  // Declining leaves the setting as it was.
+  expect(app.texts()).toContain("Keep the source file");
+});
+
+test("saving a report says it saved, then settles", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", outputDir());
+  await app.press("text:Start");
+  await waitForSummary(app);
+  await app.press("text:CSV");
+  await app.waitFor("id:report-saved");
+  expect(app.texts()).toContain("Report saved");
+});
+
+test("a finished run says how long it took", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", outputDir());
+  await app.press("text:Start");
+  await waitForSummary(app);
+  const texts = app.texts();
+  expect(texts.some((t) => /in \d+(\.\d+)? s/.test(t))).toBe(true);
+});
+
 test("a running conversion disables Start", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
@@ -149,6 +198,17 @@ test("the size filter decides which files a run sees", async () => {
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   const text = app.texts().join("\n");
   expect(text).toMatch(/1 files/);
+});
+
+test("counting files says roughly how much space it would save", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.press("text:Count files");
+  await app.waitFor("id:scan-result");
+  const texts = app.texts();
+  const line = texts.find((t) => t.includes("files ·")) ?? "";
+  expect(line).toContain("≈");
+  expect(line).toMatch(/save/);
 });
 
 test("counting files leaves the folder alone", async () => {

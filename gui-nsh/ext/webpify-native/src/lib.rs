@@ -39,6 +39,8 @@ pub struct Scan {
     pub skipped: f64,
     pub error: String,
     pub note: String,
+    pub estimated_saved: f64,
+    pub sampled: f64,
 }
 
 #[derive(JsObject, Default, Clone)]
@@ -48,6 +50,7 @@ pub struct LogEntry {
     pub before: f64,
     pub after: f64,
     pub failed: bool,
+    pub error: String,
 }
 
 #[derive(JsObject, Default, Clone)]
@@ -63,6 +66,51 @@ pub struct Progress {
     pub grown: f64,
     pub bytes_before: f64,
     pub bytes_after: f64,
+    pub elapsed_ms: f64,
+}
+
+/// Encodes a few files for real and scales their saving up to the batch.
+///
+/// Sampling rather than converting everything: the answer is wanted before a
+/// run, and a scan that takes as long as the run is not a scan. Mixed batches
+/// make the estimate rough, so the UI says so.
+fn estimate_saving(
+    files: &[(std::path::PathBuf, u64)],
+    options: &webpify::ConversionOptions,
+) -> (f64, f64) {
+    const SAMPLE: usize = 3;
+    if files.is_empty() {
+        return (0.0, 0.0);
+    }
+    let step = (files.len() / SAMPLE).max(1);
+    let sample: Vec<_> = files.iter().step_by(step).take(SAMPLE).collect();
+    let converter = webpify::ImageConverter::new_with_dry_run(
+        options.quality,
+        &options.mode,
+        &options.output_format,
+        false,
+    );
+    let dir = std::env::temp_dir().join(format!("webpify-scan-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut before = 0u64;
+    let mut after = 0u64;
+    let mut counted = 0u64;
+    for (path, size) in &sample {
+        let out = dir.join(format!("s{counted}"));
+        if converter.convert_to_webp(path, &out).is_ok() {
+            before += size;
+            after += std::fs::metadata(&out).map(|m| m.len()).unwrap_or(*size);
+            counted += 1;
+        }
+        let _ = std::fs::remove_file(&out);
+    }
+    let _ = std::fs::remove_dir(&dir);
+    if counted == 0 || before == 0 || after >= before {
+        return (0.0, counted as f64);
+    }
+    let ratio = (before - after) as f64 / before as f64;
+    let total: u64 = files.iter().map(|(_, size)| size).sum();
+    (total as f64 * ratio, counted as f64)
 }
 
 fn current() -> &'static Mutex<Option<Arc<Run>>> {
@@ -74,6 +122,7 @@ struct Run {
     /// Counted atomically, not through `publish`: conversions run in parallel,
     /// and a read-modify-write on the shared Progress loses increments.
     grown: AtomicUsize,
+    started: std::time::Instant,
     bytes_before: AtomicU64,
     bytes_after: AtomicU64,
     progress: Mutex<Progress>,
@@ -125,6 +174,7 @@ impl ProgressReporter for RunReporter {
                 before: original_size as f64,
                 after: compressed_size as f64,
                 failed: false,
+                error: String::new(),
             })
         });
     }
@@ -135,12 +185,14 @@ impl ProgressReporter for RunReporter {
 
     fn report_error(&self, file_path: &str, error: &str) {
         self.0.publish(|p| {
+            let reason = error.to_string();
             p.failed_log.push(LogEntry {
                 path: file_path.to_string(),
                 saved: 0,
                 before: 0.0,
                 after: 0.0,
                 failed: true,
+                error: reason.clone(),
             });
             p.log.push(LogEntry {
                 path: file_path.to_string(),
@@ -148,13 +200,17 @@ impl ProgressReporter for RunReporter {
                 before: 0.0,
                 after: 0.0,
                 failed: true,
+                error: reason,
             });
-            let _ = error;
         });
     }
 
     fn finish_conversion(&self) {
-        self.0.publish(|p| p.done = 1.0);
+        let elapsed = self.0.started.elapsed().as_secs_f64() * 1000.0;
+        self.0.publish(|p| {
+            p.done = 1.0;
+            p.elapsed_ms = elapsed;
+        });
     }
 }
 
@@ -169,6 +225,7 @@ impl Convert {
         }
         let run = Arc::new(Run {
             grown: AtomicUsize::new(0),
+            started: std::time::Instant::now(),
             bytes_before: AtomicU64::new(0),
             bytes_after: AtomicU64::new(0),
             progress: Mutex::new(Progress::default()),
@@ -219,12 +276,16 @@ impl Convert {
             match discover_files(&options.input_dir, &discovery) {
                 Ok(files) => {
                     let (seen, note) = why_empty(&options.input_dir, &discovery, files.len());
+                    let pairs: Vec<_> = files.iter().map(|f| (f.path.clone(), f.size)).collect();
+                    let (estimated_saved, sample_count) = estimate_saving(&pairs, &options);
                     Scan {
                         files: files.len() as f64,
                         bytes: files.iter().map(|f| f.size).sum::<u64>() as f64,
                         skipped: seen.saturating_sub(files.len()) as f64,
                         error: String::new(),
                         note,
+                        estimated_saved,
+                        sampled: sample_count,
                     }
                 }
                 Err(error) => Scan {
