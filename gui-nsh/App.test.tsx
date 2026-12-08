@@ -134,6 +134,14 @@ test("a finished run says how long it took", async () => {
   expect(texts.some((t) => /in \d+(\.\d+)? s/.test(t))).toBe(true);
 });
 
+test("no report is offered before a run finishes", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  const texts = app.texts();
+  expect(texts).not.toContain("Report saved");
+  expect(texts).not.toContain("SAVE REPORT");
+});
+
 test("a running conversion disables Start", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);

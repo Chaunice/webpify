@@ -90,7 +90,9 @@ fn estimate_saving(
         &options.output_format,
         false,
     );
-    let dir = std::env::temp_dir().join(format!("webpify-scan-{}", std::process::id()));
+    static SCANS: AtomicU64 = AtomicU64::new(0);
+    let tick = SCANS.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("webpify-scan-{}-{tick}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut before = 0u64;
     let mut after = 0u64;
@@ -104,7 +106,7 @@ fn estimate_saving(
         }
         let _ = std::fs::remove_file(&out);
     }
-    let _ = std::fs::remove_dir(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
     if counted == 0 || before == 0 || after >= before {
         return (0.0, counted as f64);
     }
@@ -112,6 +114,9 @@ fn estimate_saving(
     let total: u64 = files.iter().map(|(_, size)| size).sum();
     (total as f64 * ratio, counted as f64)
 }
+
+const ERR_REPORT_NO_RUN: &str = "!no run";
+const ERR_REPORT_FAILED: &str = "!failed: ";
 
 fn current() -> &'static Mutex<Option<Arc<Run>>> {
     static CURRENT: OnceLock<Mutex<Option<Arc<Run>>>> = OnceLock::new();
@@ -277,7 +282,7 @@ impl Convert {
                 Ok(files) => {
                     let (seen, note) = why_empty(&options.input_dir, &discovery, files.len());
                     let pairs: Vec<_> = files.iter().map(|f| (f.path.clone(), f.size)).collect();
-                    let (estimated_saved, sample_count) = estimate_saving(&pairs, &options);
+                    let (estimated_saved, sampled) = estimate_saving(&pairs, &options);
                     Scan {
                         files: files.len() as f64,
                         bytes: files.iter().map(|f| f.size).sum::<u64>() as f64,
@@ -285,7 +290,7 @@ impl Convert {
                         error: String::new(),
                         note,
                         estimated_saved,
-                        sampled: sample_count,
+                        sampled,
                     }
                 }
                 Err(error) => Scan {
@@ -319,7 +324,7 @@ impl Convert {
                 .and_then(|r| r.report.lock().ok().and_then(|g| g.clone()))
         });
         let Some(report) = report else {
-            return "no finished run to report on".to_owned();
+            return ERR_REPORT_NO_RUN.to_owned();
         };
         let format = match format.as_str() {
             "csv" => ReportFormat::Csv,
@@ -330,11 +335,11 @@ impl Convert {
         blocking(
             move || match webpify::generate_report(&report, &format, &dir) {
                 Ok(path) => path.display().to_string(),
-                Err(error) => format!("{error:#}"),
+                Err(error) => format!("{ERR_REPORT_FAILED}{error:#}"),
             },
         )
         .await
-        .unwrap_or_else(|error| format!("report task failed: {error}"))
+        .unwrap_or_else(|error| format!("{ERR_REPORT_FAILED}{error}"))
     }
 
     pub fn cancel() {

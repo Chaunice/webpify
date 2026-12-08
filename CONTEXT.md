@@ -19,5 +19,5 @@ Batch image → WebP converter. Rust library + two frontends: the CLI binary (`m
 - `0` values in config files mean "unlimited" (`max_size`) or "all cores" (`threads`), per `example.config.toml`/`profiles.toml` convention.
 - Unknown profile names and invalid config values error loudly — never silently ignored.
 - Lossy is the default mode (ADR-0004). A lossless default made every JPEG larger than its input, so lossless is now an explicit request.
-- Nothing estimates an encoded size. A dry run and the GUI's "Count files" report which files and what sizes go *in*, never a predicted size out — a predicted number that can point the wrong way is worse than none.
+- Nothing invents an encoded size. A dry run reports which files and what sizes go *in*, never a predicted size out, and the GUI's "Count files" may additionally show a saving measured by encoding a sample (ADR-0006). The line is measured versus invented: a hardcoded factor is banned, a sampled encode is allowed and marked `≈`.
 - The GUI is written on Native Shell (ADR-0005). The egui one is deleted; its freeze (ADR-0003) is history.

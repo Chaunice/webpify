@@ -38,10 +38,12 @@ The main path and every `ConversionOptions` field the CLI exposes:
 - extension filter, minimum and maximum size, thread count
 - what happens to a source once it converted: keep, recycle, or delete
 - "Count files", which scans with the same discovery rules as a run and
-  reports how many files and how many bytes a run would take on, without
-  writing anything
+  reports how many files and how many bytes a run would take on. It also
+  samples up to three files, encodes them for real into a temp directory, and
+  reports an estimated saving as `≈ save N kB from 3 sampled` - measured, not
+  a hardcoded factor (ADR-0006)
 - "Save a report" once a run finished, as JSON, CSV or HTML, written next to
-  the output
+  the output; a write that fails says so instead of claiming success
 
 There is no config-file support, by decision: ADR-0001 makes config files a
 CLI workflow, and this form exposes every option directly.

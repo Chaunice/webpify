@@ -93,6 +93,7 @@ function App() {
   const started = signal(false);
   const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
   const reportPath = signal("");
+  const reportError = signal("");
   const advanced = signal(false);
 
   function set<K extends keyof Options>(key: K, value: Options[K]) {
@@ -138,6 +139,7 @@ function App() {
     started.set(true);
     running.set(true);
     reportPath.set("");
+    reportError.set("");
     progress.set(Convert.poll());
     poller = setInterval(() => {
       const next = Convert.poll();
@@ -267,7 +269,9 @@ function App() {
                 <If when={scan().files > 0}>
                   <Label variant="small" tone="mutedInk">
                     {`${scan().files} files · ${formatBytes(scan().bytes)}` +
-                      (scan().estimatedSaved > 0 ? ` ≈ save ${formatBytes(scan().estimatedSaved)}` : "")}
+                      (scan().estimatedSaved > 0
+                        ? ` ≈ save ${formatBytes(scan().estimatedSaved)} from ${scan().sampled} sampled`
+                        : "")}
                   </Label>
                 </If>
                 <If when={scan().files > 0 && scan().skipped > 0}>
@@ -283,6 +287,9 @@ function App() {
               </View>
             </If>
 
+            <If when={reportError()}>
+              <Banner text={reportError()} />
+            </If>
             <If when={progress().error}>
               <Banner text={progress().error} />
             </If>
@@ -290,14 +297,15 @@ function App() {
               <Banner text={scan().error} />
             </If>
 
-            <If when={started() && progress().total > 0}>
+            <If when={started() && (progress().total > 0 || progress().done >= 1)}>
               <Result
                 progress={progress()}
                 finished={done()}
                 onSave={(format) =>
-                  void Convert.saveReport(settings().output || settings().input, format).then((path) =>
-                    reportPath.set(path),
-                  )
+                  void Convert.saveReport(settings().output || settings().input, format).then((result) => {
+                    reportPath.set(result.startsWith("!") ? "" : result);
+                    reportError.set(result.startsWith("!") ? result.replace(/^!failed: |^!no run$/, "Couldn't save the report") : "");
+                  })
                 }
               />
             </If>
