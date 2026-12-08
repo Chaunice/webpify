@@ -6,11 +6,8 @@
   "dependencies": {
     "webpify-native": {
       "path": "ext/webpify-native"
-    },
-    "nsh-icon": "^0.2.4",
-    "nsh-icon-tabler": "^0.2.4"
+    }
   },
-  "theme": "theme.json",
   "appearance": "system",
   "window": {
     "title": "Webpify",
