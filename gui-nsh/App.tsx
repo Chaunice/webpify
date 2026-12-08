@@ -91,14 +91,26 @@ function App() {
       <View class="flex-1 bg-background">
         <Scroll class="flex-1">
           <View class="p-6 gap-5">
-            <View class="gap-1">
-              <Text class="text-2xl font-semibold text-foreground">Webpify</Text>
-              <Text class="text-sm text-muted-foreground">Batch convert images to WebP</Text>
+            {/* A toolbar, not a hero: the name, then the one number that
+              matters before a run, on a single line with the paths. */}
+            <View class="flex-row items-baseline justify-between">
+              <Text class="text-[15px] font-semibold tracking-tight text-foreground">
+                Webpify
+              </Text>
+              <If when={scan().files > 0}>
+                <Text
+                  testID="scan-result"
+                  class="text-xs text-muted-foreground"
+                  style={{ fontVariant: "tabular-nums" }}
+                >
+                  {`${scan().files} files · ${formatBytes(scan().bytes)}`}
+                </Text>
+              </If>
             </View>
 
-            <View class="gap-4 rounded-(--radius) border border-border bg-card p-4">
+            <View class="gap-3">
               <Folder
-                label="Source folder"
+                label="Source"
                 testID="input-folder"
                 value={settings().input}
                 placeholder="Choose a folder of images"
@@ -106,30 +118,32 @@ function App() {
                 onPick={(path) => set("input", path)}
               />
               <Folder
-                label="Output folder"
+                label="Output"
                 testID="output-folder"
                 value={settings().output}
                 placeholder={
                   settings().input
                     ? `${settings().input}/webp_output`
-                    : "Alongside the source, in webp_output"
+                    : "Alongside the source"
                 }
                 disabled={running()}
                 onPick={(path) => set("output", path)}
               />
             </View>
 
-            <View class="gap-3 rounded-(--radius) border border-border bg-card p-4">
-              <View class="flex-row items-center justify-between">
-                <Text class="text-sm text-muted-foreground">Quality</Text>
-                <Text class="text-sm font-medium text-foreground">
-                  {settings().lossless ? "lossless" : settings().quality}
+            <View class="flex-row items-center justify-between gap-4 rounded-(--radius) border border-border bg-card px-3 py-2.5">
+              <View class="gap-0.5">
+                <Text class="text-xs text-foreground">Quality</Text>
+                <Text class="text-[11px] leading-tight text-muted-foreground">
+                  {settings().lossless
+                    ? "Pixel-perfect. Usually larger than the source, and slower."
+                    : "Higher keeps more detail."}
                 </Text>
               </View>
-              <View class="flex-row flex-wrap gap-2">
+              <View class="flex-row flex-wrap justify-end gap-1.5">
                 {QUALITY_PRESETS.map((preset) => (
                   <Choice
-                    label={`${preset.label} · ${preset.quality}`}
+                    label={String(preset.quality)}
                     testID={`quality-${preset.quality}`}
                     selected={settings().quality === preset.quality && !settings().lossless}
                     disabled={running() || settings().lossless}
@@ -144,113 +158,114 @@ function App() {
                   onPress={() => set("lossless", !settings().lossless)}
                 />
               </View>
-              <Text class="text-xs text-muted-foreground">
-                {settings().lossless
-                  ? "Pixel-perfect output. Usually larger than the source, and slower."
-                  : "Higher keeps more detail. 80 is the usual compromise."}
-              </Text>
             </View>
 
             <View class="rounded-(--radius) border border-border bg-card">
               <View
                 role="button"
-                class="flex-row items-center justify-between p-4 active:bg-accent"
+                class="flex-row items-center justify-between px-3 py-2.5 active:bg-accent"
                 onPress={() => settingsOpen.update((v) => !v)}
               >
-                <Text class="text-sm text-foreground">Advanced settings</Text>
-                <Text class="text-sm text-muted-foreground">{settingsOpen() ? "Hide" : "Show"}</Text>
+                <Text class="text-xs font-medium text-foreground">Advanced</Text>
+                <Text class="text-xs text-muted-foreground">{settingsOpen() ? "Hide" : "Show"}</Text>
               </View>
 
               <If when={settingsOpen()}>
-                <View class="gap-4 border-t border-border p-4">
-                  <Row label="Output format" hint="AVIF is smaller but much slower, and has no lossless mode.">
-                    <Segmented
-                      value={settings().format}
-                      options={[
-                        { value: "webp", title: "WebP" },
-                        { value: "avif", title: "AVIF" },
-                      ]}
+                <View class="border-t border-border px-3 py-3">
+                  <View class="gap-2.5">
+                    <Text class="pt-1 text-[11px] font-medium text-muted-foreground">Output</Text>
+                    <Row label="Format" hint="AVIF is smaller and slower; it has no lossless mode.">
+                      <Segmented
+                        value={settings().format}
+                        options={[
+                          { value: "webp", title: "WebP" },
+                          { value: "avif", title: "AVIF" },
+                        ]}
+                        disabled={running()}
+                        onChange={(value) => set("format", value)}
+                      />
+                    </Row>
+                    <Toggle
+                      label="Overwrite existing files"
+                      hint="Off, a file with an output is skipped."
+                      testID="overwrite"
+                      checked={settings().overwrite}
                       disabled={running()}
-                      onChange={(value) => set("format", value)}
+                      onChange={(v) => set("overwrite", v)}
                     />
-                  </Row>
-
-                  <Toggle
-                    label="Overwrite existing files"
-                    hint="Off, a file that already has an output is skipped."
-                    testID="overwrite"
-                    checked={settings().overwrite}
-                    disabled={running()}
-                    onChange={(v) => set("overwrite", v)}
-                  />
-                  <Toggle
-                    label="Keep folder structure"
-                    hint="Reproduce the source's subdirectories under the output."
-                    testID="preserve-structure"
-                    checked={settings().preserveStructure}
-                    disabled={running()}
-                    onChange={(v) => set("preserveStructure", v)}
-                  />
-                  <Toggle
-                    label="Re-encode existing WebP"
-                    hint="Off, .webp sources are left alone."
-                    testID="reencode-webp"
-                    checked={settings().reencodeWebp}
-                    disabled={running()}
-                    onChange={(v) => set("reencodeWebp", v)}
-                  />
-
-                  <Row label="Formats" hint="Comma-separated extensions, or empty for every supported one.">
-                    <Input
-                      testID="formats"
-                      value={settings().formats}
-                      placeholder="jpg, png, tiff"
-                      readonly={running()}
-                      autoCorrect={false}
-                      autoCapitalize="none"
-                      onChange={({ value }) => set("formats", value)}
-                      class="w-56 rounded-(--radius) border border-input bg-background px-3 py-2 text-sm font-mono text-foreground"
-                    />
-                  </Row>
-
-                  <Row label="Skip smaller than" hint="In KB. 0 keeps every size.">
-                    <NumberField testID="min-size" value={settings().minSize} onChange={(v) => set("minSize", v)} />
-                  </Row>
-                  <Row label="Skip larger than" hint="In MB. 0 means no limit.">
-                    <NumberField testID="max-size" value={settings().maxSize} onChange={(v) => set("maxSize", v)} />
-                  </Row>
-                  <Row label="Threads" hint="0 uses every core.">
-                    <NumberField testID="threads" value={settings().threads} onChange={(v) => set("threads", v)} />
-                  </Row>
-
-                  <Row label="After converting" hint="What to do with each source once its output is written.">
-                    <Segmented
-                      value={settings().replaceInput}
-                      options={[
-                        { value: "off", title: "Keep the source" },
-                        { value: "recycle", title: "Move to the recycle bin" },
-                        { value: "delete", title: "Delete it" },
-                      ]}
+                    <Toggle
+                      label="Keep folder structure"
+                      hint="Reproduce subdirectories under the output."
+                      testID="preserve-structure"
+                      checked={settings().preserveStructure}
                       disabled={running()}
-                      onChange={(value) => set("replaceInput", value)}
+                      onChange={(v) => set("preserveStructure", v)}
                     />
-                  </Row>
+                    <Toggle
+                      label="Re-encode existing WebP"
+                      hint="Off, .webp sources are left alone."
+                      testID="reencode-webp"
+                      checked={settings().reencodeWebp}
+                      disabled={running()}
+                      onChange={(v) => set("reencodeWebp", v)}
+                    />
 
-                  <If when={settings().replaceInput !== "off"}>
-                    <Text class="text-xs text-destructive">
-                      Sources will be removed once their conversion succeeds. This cannot be undone.
-                    </Text>
-                  </If>
+                    <View class="my-1 h-px bg-border" />
+
+                    <Text class="pt-1 text-[11px] font-medium text-muted-foreground">Which files</Text>
+                    <Row label="Extensions" hint="Empty reads every supported format.">
+                      <Input
+                        testID="formats"
+                        value={settings().formats}
+                        placeholder="jpg, png"
+                        readonly={running()}
+                        autoCorrect={false}
+                        autoCapitalize="none"
+                        onChange={({ value }) => set("formats", value)}
+                        class="w-40 shrink-0 rounded-(--radius) border border-input bg-card px-2 py-1 text-xs font-mono text-foreground"
+                      />
+                    </Row>
+                    <Row label="Skip under" hint="KB. 0 keeps every size.">
+                      <NumberField testID="min-size" value={settings().minSize} onChange={(v) => set("minSize", v)} />
+                    </Row>
+                    <Row label="Skip over" hint="MB. 0 means no limit.">
+                      <NumberField testID="max-size" value={settings().maxSize} onChange={(v) => set("maxSize", v)} />
+                    </Row>
+
+                    <View class="my-1 h-px bg-border" />
+
+                    <Text class="pt-1 text-[11px] font-medium text-muted-foreground">Running</Text>
+                    <Row label="Threads" hint="0 uses every core.">
+                      <NumberField testID="threads" value={settings().threads} onChange={(v) => set("threads", v)} />
+                    </Row>
+                    <Row label="After converting" hint="What happens to each source once its output is written.">
+                      <Segmented
+                        value={settings().replaceInput}
+                        options={[
+                          { value: "off", title: "Keep" },
+                          { value: "recycle", title: "Recycle" },
+                          { value: "delete", title: "Delete" },
+                        ]}
+                        disabled={running()}
+                        onChange={(value) => set("replaceInput", value)}
+                      />
+                    </Row>
+                    <If when={settings().replaceInput !== "off"}>
+                      <Text class="text-[11px] text-destructive">
+                        Sources are removed once their conversion succeeds. This cannot be undone.
+                      </Text>
+                    </If>
+                  </View>
                 </View>
               </If>
             </View>
 
-            <View class="flex-row items-center gap-3">
+            <View class="flex-row items-center gap-2">
               <View
                 role="button"
                 classList={{
-                  "rounded-(--radius) bg-primary px-5 py-2.5 active:opacity-90": !running(),
-                  "rounded-(--radius) bg-muted px-5 py-2.5": running(),
+                  "rounded-(--radius) bg-primary px-4 py-2 active:opacity-90": !running(),
+                  "rounded-(--radius) bg-muted px-4 py-2": running(),
                   "opacity-50": !settings().input,
                 }}
                 disabled={!settings().input || running()}
@@ -258,115 +273,109 @@ function App() {
               >
                 <Text
                   classList={{
-                    "text-sm font-medium text-primary-foreground": !running(),
-                    "text-sm font-medium text-muted-foreground": running(),
+                    "text-xs font-medium text-primary-foreground": !running(),
+                    "text-xs font-medium text-muted-foreground": running(),
                   }}
                 >
                   {running() ? "Converting…" : "Start"}
                 </Text>
               </View>
 
-              <View
-                role="button"
-                classList={{
-                  "rounded-(--radius) border border-border px-4 py-2.5 active:bg-accent": true,
-                  "opacity-50": !settings().input || running(),
-                }}
-                disabled={!settings().input || running()}
-                onPress={() => void preview()}
-              >
-                <Text class="text-sm text-foreground">Count files</Text>
-              </View>
-
               <If when={running()}>
                 <View
                   role="button"
-                  class="rounded-(--radius) border border-border px-4 py-2.5 active:bg-accent"
+                  class="rounded-(--radius) border border-border px-3 py-2 active:bg-accent"
                   onPress={() => {
                     Convert.cancel();
                     running.set(false);
                     stopPolling();
                   }}
                 >
-                  <Text class="text-sm text-foreground">Stop</Text>
+                  <Text class="text-xs text-foreground">Stop</Text>
                 </View>
               </If>
 
               <View class="flex-1" />
-              <Text class="text-sm text-muted-foreground">{statusLine(progress())}</Text>
+
+              <View
+                role="button"
+                classList={{
+                  "rounded-(--radius) px-2 py-2 active:bg-accent": true,
+                  "opacity-40": !settings().input || running(),
+                }}
+                disabled={!settings().input || running()}
+                onPress={() => void preview()}
+              >
+                <Text class="text-xs text-muted-foreground">Count files</Text>
+              </View>
             </View>
 
             <If when={scan().error}>
-              <View class="rounded-(--radius) bg-destructive/10 p-3">
-                <Text class="text-sm text-destructive">{scan().error}</Text>
-              </View>
-            </If>
-            <If when={!scan().error && scan().files > 0}>
-              <Text testID="scan-result" class="text-sm text-muted-foreground">
-                {`${scan().files} files, ${formatBytes(scan().bytes)} in total`}
-              </Text>
+              <Text class="text-xs text-destructive">{scan().error}</Text>
             </If>
 
             <If when={progress().error}>
-              <View class="rounded-(--radius) bg-destructive/10 p-3">
-                <Text class="text-sm text-destructive">{progress().error}</Text>
-              </View>
+              <Text class="text-xs text-destructive">{progress().error}</Text>
             </If>
 
             <If when={progress().total > 0}>
-              <View class="gap-2">
-                <View class="h-1.5 overflow-hidden rounded-full bg-muted">
+              <View class="gap-1.5">
+                <View class="h-1 overflow-hidden rounded-full bg-muted">
                   <View
-                    class="h-1.5 rounded-full bg-primary"
+                    class="h-1 rounded-full bg-primary"
                     style={{ width: `${percent(progress())}%` }}
                   />
                 </View>
                 <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">{countsLine(progress())}</Text>
-                  <Text class="text-xs text-muted-foreground">{percent(progress())}%</Text>
+                  <Text class="text-[11px] text-muted-foreground" style={{ fontVariant: "tabular-nums" }}>
+                    {countsLine(progress())}
+                  </Text>
+                  <Text class="text-[11px] text-muted-foreground" style={{ fontVariant: "tabular-nums" }}>
+                    {`${percent(progress())}%`}
+                  </Text>
                 </View>
               </View>
             </If>
 
             <If when={started() && progress().done >= 1 && !progress().error}>
-              <View class="gap-2">
-                <Text class="text-sm text-muted-foreground">Save a report</Text>
-                <View class="flex-row gap-2">
-                  {["json", "csv", "html"].map((format) => (
-                    <View
-                      role="button"
-                      class="rounded-(--radius) border border-border px-3 py-2 active:bg-accent"
-                      onPress={() =>
-                        void Convert.saveReport(settings().output || settings().input, format).then(
-                          (path) => reportPath.set(path),
-                        )
-                      }
-                    >
-                      <Text class="text-sm text-foreground">{format.toUpperCase()}</Text>
-                    </View>
-                  ))}
-                </View>
-                <If when={reportPath()}>
-                  <Text testID="report-path" class="text-xs font-mono text-muted-foreground break-all">
-                    {reportPath()}
-                  </Text>
-                </If>
+              <View class="flex-row items-center gap-2">
+                <Text class="text-[11px] text-muted-foreground">Report</Text>
+                {["json", "csv", "html"].map((format) => (
+                  <View
+                    role="button"
+                    class="rounded-(--radius) px-1.5 py-1 active:bg-accent"
+                    onPress={() =>
+                      void Convert.saveReport(settings().output || settings().input, format).then(
+                        (path) => reportPath.set(path),
+                      )
+                    }
+                  >
+                    <Text class="text-[11px] font-medium text-foreground">{format.toUpperCase()}</Text>
+                  </View>
+                ))}
               </View>
             </If>
 
-            <If when={started()}>
-              <View class="gap-2">
-                <Text class="text-sm text-muted-foreground">Log</Text>
-                <View class="rounded-(--radius) border border-border bg-muted p-2">
-                  <View class="gap-1">
-                    <If when={progress().log.length === 0}>
-                      <Text class="text-xs text-muted-foreground">No files yet</Text>
-                    </If>
+            <If when={reportPath()}>
+              <Text
+                testID="report-path"
+                class="text-[11px] font-mono text-muted-foreground"
+              >
+                {reportPath()}
+              </Text>
+            </If>
+
+            {/* The log is evidence, not a control: it appears once there is
+                something to read, and fills whatever height is left. */}
+            <If when={started() && progress().log.length > 0}>
+              <View class="flex-1 overflow-hidden rounded-(--radius) border border-border bg-card">
+                <Scroll class="flex-1">
+                  <View class="gap-0.5 p-2">
                     {progress().log.map((line) => (
-                      <Text class="text-xs font-mono text-foreground">{line}</Text>
+                      <Text class="text-[11px] font-mono text-muted-foreground">{line}</Text>
                     ))}
                   </View>
-                </View>
+                </Scroll>
               </View>
             </If>
           </View>
@@ -397,33 +406,33 @@ function Folder(props: {
   onPick: (path: string) => void;
 }) {
   return (
-    <View class="gap-1.5">
-      <Text class="text-sm text-muted-foreground">{props.label}</Text>
-      <View class="flex-row items-center gap-2">
-        <Input
-          testID={props.testID}
-          value={props.value}
-          placeholder={props.placeholder}
-          readonly={!!props.disabled}
-          autoCorrect={false}
-          autoCapitalize="none"
-          onChange={({ value }) => props.onPick(value)}
-          classList={{
-            "flex-1 rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground font-mono": true,
-            "opacity-50": props.disabled,
-          }}
-        />
-        <View
-          role="button"
-          classList={{
-            "rounded-(--radius) border border-border px-3 py-2 active:bg-accent": true,
-            "opacity-50": props.disabled,
-          }}
-          disabled={props.disabled}
-          onPress={() => void Picker.folder().then((path) => path && props.onPick(path))}
-        >
-          <Text class="text-sm text-foreground">Browse</Text>
-        </View>
+    <View class="flex-row items-center gap-3">
+      {/* A fixed label column, so the two fields line up as one block: the
+          compact layout's whole point is that rows align. */}
+      <Text class="w-14 shrink-0 text-xs text-muted-foreground">{props.label}</Text>
+      <Input
+        testID={props.testID}
+        value={props.value}
+        placeholder={props.placeholder}
+        readonly={!!props.disabled}
+        autoCorrect={false}
+        autoCapitalize="none"
+        onChange={({ value }) => props.onPick(value)}
+        classList={{
+          "flex-1 rounded-(--radius) border border-input bg-card px-2.5 py-1.5 text-xs font-mono text-foreground": true,
+          "opacity-50": props.disabled,
+        }}
+      />
+      <View
+        role="button"
+        classList={{
+          "shrink-0 rounded-(--radius) border border-border px-2.5 py-1.5 active:bg-accent": true,
+          "opacity-50": props.disabled,
+        }}
+        disabled={props.disabled}
+        onPress={() => void Picker.folder().then((path) => path && props.onPick(path))}
+      >
+        <Text class="text-xs text-foreground">Browse</Text>
       </View>
     </View>
   );
@@ -437,25 +446,25 @@ function formatBytes(bytes: number): string {
 
 /**
  * A switch, drawn from views. NSH 0.8.1's `Switch` lays out at zero size
- * (`app.layout` returns null for it on every target tested), so the app draws
+ * (`app.layout` returns null for it on every target tried), so the app draws
  * its own; the row around it takes the press.
  */
 function Track(props: { checked: boolean }) {
   return (
     <View
       classList={{
-        "h-6 w-11 rounded-full p-0.5": true,
+        "h-5 w-9 shrink-0 rounded-full p-0.5": true,
         "bg-primary": props.checked,
         "bg-secondary border border-border": !props.checked,
       }}
     >
       <View
         classList={{
-          "h-5 w-5 rounded-full": true,
+          "h-4 w-4 rounded-full": true,
           "bg-primary-foreground": props.checked,
           "bg-muted-foreground": !props.checked,
         }}
-        style={{ marginLeft: props.checked ? 20 : 0 }}
+        style={{ marginLeft: props.checked ? 16 : 0 }}
       />
     </View>
   );
@@ -472,14 +481,14 @@ function Segmented<T extends string>(props: {
   onChange: (value: T) => void;
 }) {
   return (
-    <View class="flex-row flex-wrap gap-2">
+    <View class="flex-row flex-wrap gap-1.5">
       {props.options.map((option) => (
         <View
           role="button"
           classList={{
-            "rounded-(--radius) border px-3.5 py-2 active:opacity-90": true,
+            "rounded-(--radius) border px-2.5 py-1 active:opacity-90": true,
             "border-primary bg-primary": props.value === option.value,
-            "border-border bg-secondary": props.value !== option.value,
+            "border-border bg-card": props.value !== option.value,
             "opacity-40": props.disabled,
           }}
           disabled={props.disabled}
@@ -487,9 +496,9 @@ function Segmented<T extends string>(props: {
         >
           <Text
             classList={{
-              "text-sm": true,
+              "text-xs": true,
               "font-medium text-primary-foreground": props.value === option.value,
-              "text-secondary-foreground": props.value !== option.value,
+              "text-foreground": props.value !== option.value,
             }}
           >
             {option.title}
@@ -500,13 +509,16 @@ function Segmented<T extends string>(props: {
   );
 }
 
+/** A labelled row: one setting, its value on the right. */
 function Row(props: { label: string; hint?: string; children: JSX.Element }) {
   return (
-    <View class="gap-1.5">
-      <Text class="text-sm text-foreground">{props.label}</Text>
-      <If when={props.hint}>
-        <Text class="text-xs text-muted-foreground">{props.hint}</Text>
-      </If>
+    <View class="flex-row items-center justify-between gap-4">
+      <View class="flex-1 gap-0.5">
+        <Text class="text-xs text-foreground">{props.label}</Text>
+        <If when={props.hint}>
+          <Text class="text-[11px] leading-tight text-muted-foreground">{props.hint}</Text>
+        </If>
+      </View>
       {props.children}
     </View>
   );
@@ -527,15 +539,15 @@ function Toggle(props: {
       accessibilityLabel={props.label}
       disabled={props.disabled}
       classList={{
-        "flex-row items-center justify-between gap-4 rounded-(--radius) p-1 -m-1 active:bg-accent": true,
+        "flex-row items-center justify-between gap-4 rounded-(--radius) py-1 active:opacity-90": true,
         "opacity-50": props.disabled,
       }}
       onPress={() => props.onChange(!props.checked)}
     >
       <View class="flex-1 gap-0.5">
-        <Text class="text-sm text-foreground">{props.label}</Text>
+        <Text class="text-xs text-foreground">{props.label}</Text>
         <If when={props.hint}>
-          <Text class="text-xs text-muted-foreground">{props.hint}</Text>
+          <Text class="text-[11px] leading-tight text-muted-foreground">{props.hint}</Text>
         </If>
       </View>
       <Track checked={props.checked} />
@@ -554,7 +566,8 @@ function NumberField(props: { testID?: string; value: number; onChange: (value: 
         const parsed = Number(value.replace(/[^0-9.]/g, ""));
         props.onChange(Number.isFinite(parsed) ? parsed : 0);
       }}
-      class="w-24 rounded-(--radius) border border-input bg-background px-3 py-2 text-sm font-mono text-foreground"
+      class="w-16 shrink-0 rounded-(--radius) border border-input bg-card px-2 py-1 text-xs font-mono text-foreground"
+      style={{ fontVariant: "tabular-nums" }}
     />
   );
 }

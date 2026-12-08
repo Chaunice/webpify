@@ -46,6 +46,18 @@ The main path and every `ConversionOptions` field the CLI exposes:
 There is no config-file support, by decision: ADR-0001 makes config files a
 CLI workflow, and this form exposes every option directly.
 
+## Layout
+
+A compact tool, not a form: one toolbar line, two path rows with a fixed label
+column so they align, one quality row, a folded Advanced panel grouped by
+what the setting affects (Output / Which files / Running), then Start.
+Numbers use tabular figures so columns line up. Size and weight carry
+hierarchy, not colour; the accent appears on the active choice and the primary
+button only.
+
+The log is evidence, not a control: it appears once there is something to read
+and takes the height left over.
+
 ## Controls are drawn, not borrowed
 
 NSH 0.8.1's `Switch`, `Checkbox` and `Select` lay out at zero size on every

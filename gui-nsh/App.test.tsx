@@ -22,7 +22,7 @@ test("the UI renders before anything runs", async () => {
   const app = await open("./App.tsx");
   expect(app.texts()).toContain("Webpify");
   expect(app.texts().join("\n")).toContain("Quality");
-  expect(app.texts().join("\n")).toContain("Advanced settings");
+  expect(app.texts().join("\n")).toContain("Advanced");
 });
 
 test("converts the fixture folder and reports what it did", async () => {
@@ -78,7 +78,7 @@ test("muted labels keep enough contrast to read", async () => {
   const app = await open("./App.tsx");
   // #737373 on the light background: the old 0.6 opacity dropped it to ~#8e8e8e
   // and the labels vanished. Theme tokens carry their own contrast.
-  const label = app.spanStyle("text:Source folder");
+  const label = app.spanStyle("text:Source");
   expect(label.color).toBe("#737373ff");
 });
 
@@ -93,7 +93,7 @@ test("an existing output is only skipped while Overwrite is off", async () => {
   const second = await open("./App.tsx");
   await second.type("id:input-folder", FIXTURE);
   await second.type("id:output-folder", out);
-  await second.press("text:Advanced settings");
+  await second.press("text:Advanced");
   await second.waitFor("label:Overwrite existing files");
   await second.press("label:Overwrite existing files");
   await second.press("text:Start");
@@ -106,7 +106,7 @@ test("the size filter decides which files a run sees", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
   // The fixture is 37 kB, 32 kB and 14 kB: 35 kB keeps only a.jpg.
-  await app.press("text:Advanced settings");
+  await app.press("text:Advanced");
   await app.waitFor("id:min-size");
   await app.type("id:min-size", "35");
   await app.submit("id:min-size");
@@ -114,7 +114,7 @@ test("the size filter decides which files a run sees", async () => {
 
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   const text = app.texts().join("\n");
-  expect(text).toMatch(/1 files,/);
+  expect(text).toMatch(/1 files/);
 });
 
 test("counting files leaves the folder alone", async () => {
@@ -124,7 +124,7 @@ test("counting files leaves the folder alone", async () => {
   await app.type("id:output-folder", out);
   await app.press("text:Count files");
   await app.waitFor("id:scan-result", { timeout: 10_000 });
-  expect(app.texts().join("\n")).toMatch(/3 files,/);
+  expect(app.texts().join("\n")).toMatch(/3 files/);
   // Nothing was written: a count is not a run.
   expect(app.texts().join("\n")).not.toContain("converted,");
 });
@@ -154,7 +154,7 @@ test("every control in the settings panel lays out at a usable size", async () =
   // `app.layout` returned null for all three — so five settings could not be
   // touched at all. The controls here are drawn from View and Text instead.
   const app = await open("./App.tsx");
-  await app.press("text:Advanced settings");
+  await app.press("text:Advanced");
   await app.waitFor("text:Overwrite existing files");
 
   for (const label of [
@@ -163,9 +163,9 @@ test("every control in the settings panel lays out at a usable size", async () =
     "Overwrite existing files",
     "Keep folder structure",
     "Re-encode existing WebP",
-    "Keep the source",
-    "Move to the recycle bin",
-    "Delete it",
+    "Keep",
+    "Recycle",
+    "Delete",
   ]) {
     const layout = app.layout(`text:${label}`);
     expect(layout).not.toBeNull();
@@ -179,7 +179,7 @@ test("the output format can be switched to AVIF", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
   await app.type("id:output-folder", out);
-  await app.press("text:Advanced settings");
+  await app.press("text:Advanced");
   await app.waitFor("text:AVIF");
   await app.press("text:AVIF");
   await app.press("text:Start");
