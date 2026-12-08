@@ -231,6 +231,25 @@ test("no text is larger than a heading or smaller than a caption", async () => {
   }
 });
 
+test("Control plus and minus step the zoom", async () => {
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  const title = () => app.spanStyle("text:Webpify").fontSize;
+  const at = title();
+  await app.keyboard.press("mod+=");
+  expect(title()).toBeGreaterThan(at);
+  await app.keyboard.press("mod+-");
+  expect(title()).toBe(at);
+});
+
+test("a focused field keeps its keys", async () => {
+  // The shortcuts declare when: "notEditing", so typing a path must not zoom.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  const before = app.spanStyle("text:Webpify").fontSize;
+  await app.type("id:input-folder", "/tmp/a-b");
+  expect(app.value("id:input-folder")).toBe("/tmp/a-b");
+  expect(app.spanStyle("text:Webpify").fontSize).toBe(before);
+});
+
 test("one row of buttons shares one height", async () => {
   // Regression: Start was control.lg (32) while Stop and Count files took the
   // default 24, so the primary action sat a size out from the two beside it.

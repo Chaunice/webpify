@@ -6,6 +6,7 @@ import { icon, opacity, space, weight } from "./tokens";
 import { Icon } from "./icon";
 import { Label } from "./text";
 import { zoom } from "./zoom";
+import { hint } from "./tooltip";
 import type { Palette } from "./palette";
 import type { TextVariant } from "./tokens";
 
@@ -13,6 +14,7 @@ export interface ButtonProps {
   label?: string;
   testID?: string;
   accessibilityLabel?: string;
+  tooltip?: string;
   icon?: string;
   iconTestID?: string;
   iconOnly?: boolean;
@@ -65,6 +67,7 @@ export function Button(props: ButtonProps) {
       role="button"
       testID={props.testID}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
+      tooltip={hint(props.tooltip, color)}
       accessibilityState={press.accessibilityState()}
       onPress={press.press}
       onMouseEnter={press.onMouseEnter}

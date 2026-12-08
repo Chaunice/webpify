@@ -1,4 +1,4 @@
-import { mount, signal, View, Scroll, windowSize } from "nsh";
+import { effect, keymap, mount, signal, View, Scroll, windowSize } from "nsh";
 import type { JSX } from "nsh/types";
 import "./ui/fonts";
 import { Window, displays } from "nsh/desktop";
@@ -127,6 +127,16 @@ function App() {
   }
 
   const done = () => progress().done >= 1 && !progress().error;
+
+  effect(() =>
+    keymap.bind(
+      {
+        "mod+=": () => cycleZoom(),
+        "mod+-": () => cycleZoomBack(),
+      },
+      { when: "notEditing" },
+    ),
+  );
 
   return (
     <Window id="main" defaultSize={initialSize()}>
@@ -319,6 +329,7 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
           iconOnly
           tone="ghost"
           accessibilityLabel="Smaller"
+          tooltip="Smaller  (Ctrl -)"
           disabled={zoom() <= STEPS_MIN}
           onPress={() => cycleZoomBack()}
         />
@@ -331,6 +342,7 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
           iconOnly
           tone="ghost"
           accessibilityLabel="Larger"
+          tooltip="Larger  (Ctrl +)"
           disabled={zoom() >= STEPS_MAX}
           onPress={() => cycleZoom()}
         />
