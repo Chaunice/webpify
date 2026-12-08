@@ -204,6 +204,39 @@ test("choosing a quality takes it out of lossless", async () => {
   expect(shown()).toBe("q65");
 });
 
+test("one row of buttons shares one height", async () => {
+  // Regression: Start was control.lg (32) while Stop and Count files took the
+  // default 24, so the primary action sat a size out from the two beside it.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  const start = app.layout("id:start");
+  const stop = app.layout("text:Stop >> nth=0");
+  const count = app.layout("text:Count files >> nth=0");
+  expect(start).not.toBeNull();
+  expect(stop).not.toBeNull();
+  expect(count).not.toBeNull();
+  const pad = start!.height - stop!.height;
+  expect(Math.round(count!.height + pad)).toBe(start!.height);
+});
+
+test("every pressable control uses one text size", async () => {
+  // Regression: chips were caption (10) while buttons were small (12), so
+  // controls of the same rank were drawn at two sizes.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  for (const t of ["Browse", "65", "Lossless", "Start", "Advanced"]) {
+    const style = app.spanStyle(`text:${t} >> nth=0`);
+    expect(style.fontSize).toBe(12);
+  }
+});
+
+test("the plus icon is not a minus", async () => {
+  // Regression: the plus path I wrote was a single horizontal bar, so both
+  // step buttons drew a minus.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  const shown = app.texts().join(" ");
+  expect(shown).not.toContain("+");
+  expect(shown).not.toContain("\u2212");
+});
+
 test("the content column follows the window width", async () => {
   // Regression: a maxWidth on the column capped it at 960, so on a wide
   // window the fields stopped growing and left a band of empty space.

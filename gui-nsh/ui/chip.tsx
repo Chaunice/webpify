@@ -57,7 +57,7 @@ export function Chip(props: {
       style={{
         ...row,
         gap: space[4],
-        height: 20 * zoom(),
+        height: 24 * zoom(),
         paddingHorizontal: space[8],
         borderWidth: 1,
         borderColor: props.selected ? c.ink : c.border,
@@ -68,7 +68,7 @@ export function Chip(props: {
       }}
     >
       {props.icon ? <Icon name={props.icon} size={icon.sm} tone={fg()} /> : null}
-      <Label variant="caption" tone={fg()} weight={props.selected ? weight.strong : weight.regular}>
+      <Label variant="small" tone={fg()} weight={props.selected ? weight.strong : weight.regular}>
         {props.label}
       </Label>
     </View>

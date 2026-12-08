@@ -207,6 +207,7 @@ function App() {
               <Button
                 label="Stop"
                 icon={glyph.x}
+                size={control.lg}
                 disabled={!running()}
                 onPress={() => {
                   Convert.cancel();
@@ -217,6 +218,7 @@ function App() {
               <Button
                 label="Count files"
                 icon={glyph.list}
+                size={control.lg}
                 disabled={!settings().input || running()}
                 onPress={() => void preview()}
               />
