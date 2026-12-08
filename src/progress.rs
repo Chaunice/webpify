@@ -35,6 +35,7 @@ impl Default for ConsoleProgressReporter {
     }
 }
 
+#[cfg(feature = "cli")]
 impl ConsoleProgressReporter {
     pub fn new() -> Self {
         let multi_progress = indicatif::MultiProgress::new();
