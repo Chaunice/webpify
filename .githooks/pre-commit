@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Refuses a commit that adds a file too big for a source repo, or one that
+# looks like a credential or someone's private data. Run once to install:
+#   git config core.hooksPath .githooks
+set -uo pipefail
+
+limit_kb=200
+fail=0
+
+# Read the staged additions once: "size<TAB>path" per file.
+while IFS=$'\t' read -r size_kb path; do
+  [ -z "${path:-}" ] && continue
+
+  if [ "$size_kb" -gt "$limit_kb" ]; then
+    printf '  %s is %d KB, over the %d KB limit\n' "$path" "$size_kb" "$limit_kb" >&2
+    fail=1
+  fi
+done < <(git diff --cached --name-only --diff-filter=AM -z \
+  | xargs -0 -r du -k 2>/dev/null)
+
+secrets='-----BEGIN [A-Z ]*PRIVATE KEY-----
+AKIA[0-9A-Z]{16}
+gh[pousr]_[A-Za-z0-9]{36,}
+sk-[A-Za-z0-9]{32,}
+xox[baprs]-[A-Za-z0-9-]{10,}'
+
+while IFS= read -r path; do
+  [ -z "$path" ] && continue
+  while IFS= read -r pattern; do
+    if git diff --cached -U0 -- "$path" | grep -qE "^\+.*($pattern)"; then
+      printf '  %s adds something shaped like a credential\n' "$path" >&2
+      fail=1
+      break
+    fi
+  done <<< "$secrets"
+done < <(git diff --cached --name-only --diff-filter=AM)
+
+# Paths that are someone's machine, not the project.
+while IFS= read -r path; do
+  [ -z "$path" ] && continue
+  case "$path" in
+    */.env|*/.env.*|*.pem|*.key|*.p12|*id_rsa*|*id_ed25519*|*.kdbx)
+      printf '  %s looks like a secret file\n' "$path" >&2
+      fail=1
+      ;;
+    /mnt/*|*Users/*|*AppData/*|*Downloads/*)
+      printf '  %s is a path from someone'"'"'s machine\n' "$path" >&2
+      fail=1
+      ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=A)
+
+if [ "$fail" -ne 0 ]; then
+  cat >&2 <<'EOF'
+
+Commit refused. If a file is meant to be here, say so with:
+  git commit --no-verify
+EOF
+  exit 1
+fi
