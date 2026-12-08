@@ -234,6 +234,19 @@ function App() {
               />
             </View>
 
+            <If when={scan().files > 0}>
+              <View testID="scan-result" style={{ ...row, gap: space[8] }}>
+                <Label variant="small" tone="mutedInk">
+                  {`${scan().files} files · ${formatBytes(scan().bytes)}`}
+                </Label>
+                <If when={scan().skipped > 0}>
+                  <Label variant="small" tone="faint">
+                    {`· ${scan().skipped} would be skipped`}
+                  </Label>
+                </If>
+              </View>
+            </If>
+
             <If when={progress().error}>
               <Banner text={progress().error} />
             </If>
@@ -308,11 +321,6 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
       <If when={props.progress.total > 0}>
         <Label variant="caption" tone="muted">
           {props.progress.processed + "/" + props.progress.total}
-        </Label>
-      </If>
-      <If when={props.scan.files > 0 && props.progress.total === 0}>
-        <Label testID="scan-result" variant="caption" tone="muted">
-          {props.scan.files + " files · " + formatBytes(props.scan.bytes)}
         </Label>
       </If>
       <If when={!props.chosen && props.progress.total === 0}>
