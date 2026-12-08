@@ -60,7 +60,7 @@ export function ToggleSwitch(props: {
       checked={props.checked}
       disabled={props.disabled}
       onChange={({ checked }) => props.onChange(checked)}
-      style={{ flexShrink: 0, cursor: props.disabled ? "default" : "pointer" }}
+      style={{ flexShrink: 0 }}
       disabledStyle={{ opacity: opacity.disabled }}
       focusVisibleStyle={focusRing(c)}
       trackStyle={{

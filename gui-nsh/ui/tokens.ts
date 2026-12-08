@@ -40,6 +40,10 @@ export const focus = {
 
 export const sizes = { sidebar: 288, panel: 400, header: 40, sectionHeader: 36 } as const;
 
+export const field = { narrow: 92, wide: 140 } as const;
+
+export const log = { height: 200 } as const;
+
 export type DensityName = "compact" | "regular";
 
 export const densities: Record<DensityName, { text: TextVariant; button: number; icon: number }> = {

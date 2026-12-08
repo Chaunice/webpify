@@ -53,6 +53,8 @@ test("converts the fixture folder and reports what it did", async () => {
   expect(text).toContain("3 of 3");
   expect(text).toContain("a.jpg");
   expect(text).toContain("b.png");
+  // Saving space is the point of the tool, so the result has to say how much.
+  expect(text).toMatch(/\d+ kB \u2192 \d+ kB\s+saved \d+ kB/);
 });
 
 test("skips files it already converted instead of counting them as done", async () => {

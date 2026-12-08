@@ -1,4 +1,4 @@
-import { View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
 import { createPressable } from "./pressable";
 import { colors, row } from "./theme";
 import { icon, space, weight } from "./tokens";
@@ -44,15 +44,18 @@ export function Chip(props: {
           ? "red"
           : "ink";
   return (
-    <View
+    <BaseButton
       testID={props.testID}
-      role="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={press.accessibilityState()}
+      disabled={props.disabled}
+      selected={props.selected}
       onPress={press.press}
+      onPressDown={press.pressDown}
+      onPressUp={press.pressUp}
       onMouseEnter={press.onMouseEnter}
       onMouseLeave={press.onMouseLeave}
       hoverStyle={press.hoverStyle()}
+      activeStyle={press.activeStyle()}
       focusVisibleStyle={press.focusVisibleStyle()}
       style={{
         ...row,
@@ -63,7 +66,6 @@ export function Chip(props: {
         borderColor: props.selected ? c.ink : c.border,
         backgroundColor: bg(),
         borderRadius: 0,
-        cursor: "pointer",
         ...props.style,
       }}
     >
@@ -71,6 +73,6 @@ export function Chip(props: {
       <Label variant="small" tone={fg()} weight={props.selected ? weight.strong : weight.regular}>
         {props.label}
       </Label>
-    </View>
+    </BaseButton>
   );
 }

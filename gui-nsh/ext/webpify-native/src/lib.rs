@@ -2,7 +2,7 @@
 //! A conversion runs on the runtime's blocking threads, so the window keeps
 use nsh_core::prelude::*;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use webpify::{
     CompressionMode, ConversionOptions, ConversionReport, OutputFormat, ProgressReporter,
@@ -45,6 +45,8 @@ pub struct Scan {
 pub struct LogEntry {
     pub path: String,
     pub saved: i32,
+    pub before: f64,
+    pub after: f64,
     pub failed: bool,
 }
 
@@ -59,6 +61,8 @@ pub struct Progress {
     pub log: Vec<LogEntry>,
     pub failed_log: Vec<LogEntry>,
     pub grown: f64,
+    pub bytes_before: f64,
+    pub bytes_after: f64,
 }
 
 fn current() -> &'static Mutex<Option<Arc<Run>>> {
@@ -70,6 +74,8 @@ struct Run {
     /// Counted atomically, not through `publish`: conversions run in parallel,
     /// and a read-modify-write on the shared Progress loses increments.
     grown: AtomicUsize,
+    bytes_before: AtomicU64,
+    bytes_after: AtomicU64,
     progress: Mutex<Progress>,
     cancelled: AtomicBool,
     report: Mutex<Option<ConversionReport>>,
@@ -80,6 +86,8 @@ impl Run {
         if let Ok(mut p) = self.progress.lock() {
             edit(&mut p);
             p.grown = self.grown.load(Ordering::Relaxed) as f64;
+            p.bytes_before = self.bytes_before.load(Ordering::Relaxed) as f64;
+            p.bytes_after = self.bytes_after.load(Ordering::Relaxed) as f64;
         }
     }
 }
@@ -104,10 +112,18 @@ impl ProgressReporter for RunReporter {
         } else {
             0.0
         };
+        self.0
+            .bytes_before
+            .fetch_add(original_size, Ordering::Relaxed);
+        self.0
+            .bytes_after
+            .fetch_add(compressed_size, Ordering::Relaxed);
         self.0.publish(|p| {
             p.log.push(LogEntry {
                 path: file_path.to_string(),
                 saved: saved.round() as i32,
+                before: original_size as f64,
+                after: compressed_size as f64,
                 failed: false,
             })
         });
@@ -122,11 +138,15 @@ impl ProgressReporter for RunReporter {
             p.failed_log.push(LogEntry {
                 path: file_path.to_string(),
                 saved: 0,
+                before: 0.0,
+                after: 0.0,
                 failed: true,
             });
             p.log.push(LogEntry {
                 path: file_path.to_string(),
                 saved: 0,
+                before: 0.0,
+                after: 0.0,
                 failed: true,
             });
             let _ = error;
@@ -149,6 +169,8 @@ impl Convert {
         }
         let run = Arc::new(Run {
             grown: AtomicUsize::new(0),
+            bytes_before: AtomicU64::new(0),
+            bytes_after: AtomicU64::new(0),
             progress: Mutex::new(Progress::default()),
             cancelled: AtomicBool::new(false),
             report: Mutex::new(None),

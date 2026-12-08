@@ -1,4 +1,5 @@
 import { View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { createPressable } from "./pressable";
 import { colors, row } from "./theme";
@@ -63,16 +64,21 @@ export function Button(props: ButtonProps) {
           ? props.hoverTone
           : (props.labelTone ?? "ink");
   return (
-    <View
-      role="button"
+    <BaseButton
       testID={props.testID}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       tooltip={hint(props.tooltip, color)}
-      accessibilityState={press.accessibilityState()}
+      disabled={props.disabled}
+      selected={props.selected}
+      busy={props.busy}
+      expanded={props.expanded}
       onPress={press.press}
+      onPressDown={press.pressDown}
+      onPressUp={press.pressUp}
       onMouseEnter={press.onMouseEnter}
       onMouseLeave={press.onMouseLeave}
       hoverStyle={press.hoverStyle()}
+      activeStyle={press.activeStyle()}
       focusVisibleStyle={press.focusVisibleStyle()}
       style={{
         ...row,
@@ -92,7 +98,6 @@ export function Button(props: ButtonProps) {
               ? undefined
               : color.canvas,
         opacity: props.disabled && props.dimDisabled !== false ? opacity.disabled : 1,
-        cursor: props.disabled ? "default" : "pointer",
         ...props.style,
       }}
     >
@@ -111,7 +116,7 @@ export function Button(props: ButtonProps) {
       <If when={props.end !== undefined}>
         <Icon name={props.end!} tone={primary() ? "buttonInk" : "muted"} size={icon.sm} />
       </If>
-    </View>
+    </BaseButton>
   );
 }
 

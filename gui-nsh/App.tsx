@@ -14,14 +14,12 @@ import { STEPS_MAX, STEPS_MIN, cycleZoom, cycleZoomBack, loadZoom, wheelZoom, zo
 import { Icon } from "./ui/icon";
 import { Caption, Label } from "./ui/text";
 import { colors, row } from "./ui/theme";
-import { control, icon, space, weight } from "./ui/tokens";
+import { control, field, icon, log, space, weight } from "./ui/tokens";
 import * as glyph from "./ui/icons";
 
 const PRESETS = [65, 80, 90];
 
 /** The log scrolls in a box of this height, so more files never reflow the page. */
-const LOG_HEIGHT = 200;
-
 const empty: Progress = {
   total: 0,
   processed: 0,
@@ -32,7 +30,13 @@ const empty: Progress = {
   log: [],
   failedLog: [],
   grown: 0,
+  bytesBefore: 0,
+  bytesAfter: 0,
 };
+
+function savedBytes(p: Progress): number {
+  return Math.max(0, p.bytesBefore - p.bytesAfter);
+}
 
 function percent(p: Progress): number {
   return p.total > 0 ? Math.min(100, Math.round((p.processed / p.total) * 100)) : 0;
@@ -453,6 +457,15 @@ function Result(props: { progress: Progress; finished: boolean; onSave: (format:
           <Label variant="small" tone="mutedInk">
             {props.progress.processed + " of " + props.progress.total + " converted"}
           </Label>
+          <If when={props.progress.bytesBefore > 0}>
+            <Label variant="small" tone="mutedInk" mono>
+              {formatBytes(props.progress.bytesBefore) +
+                " → " +
+                formatBytes(props.progress.bytesAfter) +
+                "  saved " +
+                formatBytes(savedBytes(props.progress))}
+            </Label>
+          </If>
           <If when={props.progress.grown > 0}>
             <Label variant="small" tone="warningInk">
               {`${props.progress.grown} skipped: converting them would make them bigger`}
@@ -494,7 +507,7 @@ function LogPanel(props: { log: LogEntry[] }) {
       </View>
       <View
         style={{
-          height: LOG_HEIGHT,
+          height: log.height,
           borderWidth: 1,
           borderColor: c.border,
           backgroundColor: c.canvas,
@@ -618,7 +631,7 @@ function Settings(props: {
         title="Extensions"
         detail="Only these, comma separated"
         trailing={
-          <View style={{ width: 140 }}>
+          <View style={{ width: field.wide }}>
             <Field
               testID="formats"
               label="Extensions"
@@ -635,7 +648,7 @@ function Settings(props: {
         title="Skip under"
         detail="In kilobytes"
         trailing={
-          <View style={{ width: 92 }}>
+          <View style={{ width: field.narrow }}>
             <Field
               testID="min-size"
               label="Skip under KB"
@@ -651,7 +664,7 @@ function Settings(props: {
         title="Skip over"
         detail="In megabytes"
         trailing={
-          <View style={{ width: 92 }}>
+          <View style={{ width: field.narrow }}>
             <Field
               testID="max-size"
               label="Skip over MB"
@@ -669,7 +682,7 @@ function Settings(props: {
         title="Threads"
         detail="0 uses every core"
         trailing={
-          <View style={{ width: 92 }}>
+          <View style={{ width: field.narrow }}>
             <Field
               testID="threads"
               label="Threads"

@@ -43,5 +43,3 @@ export function foldNext() {
     },
   });
 }
-
-export const pressScale = reduceMotion() ? 1 : 0.98;
