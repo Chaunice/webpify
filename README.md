@@ -31,8 +31,10 @@ cd webpify
 cargo build --release
 ```
 
-The binary is `target/release/webpify`. A GUI build is available with
-`cargo build --release --features gui` (binary `webpify-gui`).
+The binary is `target/release/webpify`. The GUI lives in `gui-nsh/` and is
+built with [Native Shell](https://nsh.dev): `cd gui-nsh && nsh run`, or
+`nsh package --target windows`. It renders with the platform's own controls and
+has a headless test suite; see [gui-nsh/README.md](gui-nsh/README.md).
 
 ## Usage
 

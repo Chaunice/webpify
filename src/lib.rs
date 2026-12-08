@@ -27,7 +27,7 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Main conversion report structure
@@ -128,28 +128,37 @@ pub enum ReplaceInputMode {
     Delete,
 }
 
-/// Generate a conversion report in the specified format
-pub fn generate_report(report: &ConversionReport, format: &ReportFormat) -> Result<()> {
-    match format {
-        ReportFormat::Json => generate_json_report(report),
-        ReportFormat::Csv => generate_csv_report(report),
-        ReportFormat::Html => generate_html_report(report),
-    }
+/// Write a conversion report to `dir` and return the path written.
+///
+/// The directory is the caller's: the CLI passes the working directory, the
+/// GUI the folder the user is looking at. A silent `println!` was the old
+/// behaviour, which a GUI cannot show.
+pub fn generate_report(
+    report: &ConversionReport,
+    format: &ReportFormat,
+    dir: &Path,
+) -> Result<PathBuf> {
+    let path = match format {
+        ReportFormat::Json => write_json_report(report, dir)?,
+        ReportFormat::Csv => write_csv_report(report, dir)?,
+        ReportFormat::Html => write_html_report(report, dir)?,
+    };
+    println!("Report saved to: {}", path.display());
+    Ok(path)
 }
 
-fn generate_json_report(report: &ConversionReport) -> Result<()> {
+fn write_json_report(report: &ConversionReport, dir: &Path) -> Result<PathBuf> {
     let json = serde_json::to_string_pretty(report)?;
-    let report_path = "webpify_report.json";
-    std::fs::write(report_path, json)?;
-    println!("Report saved to: {report_path}");
-    Ok(())
+    let path = dir.join("webpify_report.json");
+    std::fs::write(&path, json)?;
+    Ok(path)
 }
 
-fn generate_csv_report(report: &ConversionReport) -> Result<()> {
+fn write_csv_report(report: &ConversionReport, dir: &Path) -> Result<PathBuf> {
     use std::io::Write;
 
-    let report_path = "webpify_report.csv";
-    let mut file = std::fs::File::create(report_path)?;
+    let path = dir.join("webpify_report.csv");
+    let mut file = std::fs::File::create(&path)?;
 
     // Write CSV header
     writeln!(file, "metric,value")?;
@@ -179,11 +188,10 @@ fn generate_csv_report(report: &ConversionReport) -> Result<()> {
     writeln!(file, "quality,{}", report.quality)?;
     writeln!(file, "mode,{}", report.mode)?;
 
-    println!("Report saved to: {report_path}");
-    Ok(())
+    Ok(path)
 }
 
-fn generate_html_report(report: &ConversionReport) -> Result<()> {
+fn write_html_report(report: &ConversionReport, dir: &Path) -> Result<PathBuf> {
     let html = format!(
         r#"<!DOCTYPE html>
 <html>
@@ -222,15 +230,28 @@ fn generate_html_report(report: &ConversionReport) -> Result<()> {
         report.mode
     );
 
-    let report_path = "webpify_report.html";
-    std::fs::write(report_path, html)?;
-    println!("Report saved to: {report_path}");
-    Ok(())
+    let path = dir.join("webpify_report.html");
+    std::fs::write(&path, html)?;
+    Ok(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_lands_in_the_directory_it_is_given() {
+        let dir = tempfile::tempdir().unwrap();
+        for (format, name) in [
+            (ReportFormat::Json, "webpify_report.json"),
+            (ReportFormat::Csv, "webpify_report.csv"),
+            (ReportFormat::Html, "webpify_report.html"),
+        ] {
+            let path = generate_report(&ConversionReport::default(), &format, dir.path()).unwrap();
+            assert_eq!(path, dir.path().join(name));
+            assert!(path.exists(), "{name} was not written");
+        }
+    }
 
     #[test]
     fn default_report_is_all_zeroes_with_no_errors() {

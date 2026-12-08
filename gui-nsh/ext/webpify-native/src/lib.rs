@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use webpify::{
-    CompressionMode, ConversionOptions, OutputFormat, ProgressReporter, ReplaceInputMode,
-    WebpifyCore, discovery::{DiscoveryOptions, discover_files},
+    CompressionMode, ConversionOptions, ConversionReport, OutputFormat, ProgressReporter,
+    ReplaceInputMode, ReportFormat, WebpifyCore,
+    discovery::{DiscoveryOptions, discover_files},
 };
 
 #[native_module("webpify-native")]
@@ -71,6 +72,8 @@ fn current() -> &'static Mutex<Option<Arc<Run>>> {
 struct Run {
     progress: Mutex<Progress>,
     cancelled: AtomicBool,
+    /// Kept from the run that finished, so saving a report needs no re-run.
+    report: Mutex<Option<ConversionReport>>,
 }
 
 impl Run {
@@ -133,6 +136,7 @@ impl Convert {
         let run = Arc::new(Run {
             progress: Mutex::new(Progress::default()),
             cancelled: AtomicBool::new(false),
+            report: Mutex::new(None),
         });
         if let Ok(mut slot) = current().lock() {
             *slot = Some(run.clone());
@@ -145,6 +149,11 @@ impl Convert {
         drop(blocking(move || {
             let mut core = WebpifyCore::new(options);
             let result = core.run_with_progress(Some(Box::new(RunReporter(reporter.clone()))));
+            if let Ok(report) = &result
+                && let Ok(mut slot) = reporter.report.lock()
+            {
+                *slot = Some(report.clone());
+            }
             reporter.publish(|p| {
                 p.done = 1.0;
                 match result {
@@ -203,6 +212,30 @@ impl Convert {
             })
             .flatten()
             .unwrap_or_default()
+    }
+
+    /// Writes the last run's report into `dir` as `format` (`json`, `csv` or
+    /// `html`) and returns the path written, or the error.
+    pub async fn save_report(dir: String, format: String) -> String {
+        let report = current()
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().and_then(|r| r.report.lock().ok().and_then(|g| g.clone())));
+        let Some(report) = report else {
+            return "no finished run to report on".to_owned();
+        };
+        let format = match format.as_str() {
+            "csv" => ReportFormat::Csv,
+            "html" => ReportFormat::Html,
+            _ => ReportFormat::Json,
+        };
+        let dir = PathBuf::from(dir);
+        blocking(move || match webpify::generate_report(&report, &format, &dir) {
+            Ok(path) => path.display().to_string(),
+            Err(error) => format!("{error:#}"),
+        })
+        .await
+        .unwrap_or_else(|error| format!("report task failed: {error}"))
     }
 
     /// Marks the running conversion cancelled. The core has no cancellation

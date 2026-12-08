@@ -128,3 +128,23 @@ test("counting files leaves the folder alone", async () => {
   // Nothing was written: a count is not a run.
   expect(app.texts().join("\n")).not.toContain("converted,");
 });
+
+test("saves a report of the run it just finished", async () => {
+  const out = outputDir();
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", out);
+  await app.press("text:Start");
+  await waitForSummary(app);
+
+  await app.press("text:CSV");
+  // The path shown is the one the file landed at.
+  const shown = app.texts().find((t) => t.endsWith("webpify_report.csv"));
+  expect(shown).toBeDefined();
+  expect(shown).toContain(out);
+});
+
+test("offers no report before a run has finished", async () => {
+  const app = await open("./App.tsx");
+  expect(app.texts().join("\n")).not.toContain("Save a report");
+});

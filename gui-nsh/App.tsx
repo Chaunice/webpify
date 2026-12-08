@@ -45,6 +45,7 @@ function App() {
   const progress = signal<Progress>(empty);
   const started = signal(false);
   const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "" });
+  const reportPath = signal("");
   const settingsOpen = signal(false);
 
   // Any change invalidates the last scan: it described the old settings.
@@ -69,6 +70,7 @@ function App() {
     }
     started.set(true);
     running.set(true);
+    reportPath.set("");
     progress.set(Convert.poll());
     poller = setInterval(() => {
       const next = Convert.poll();
@@ -327,6 +329,32 @@ function App() {
                   <Text class="text-xs text-muted-foreground">{countsLine(progress())}</Text>
                   <Text class="text-xs text-muted-foreground">{percent(progress())}%</Text>
                 </View>
+              </View>
+            </If>
+
+            <If when={started() && progress().done >= 1 && !progress().error}>
+              <View class="gap-2">
+                <Text class="text-sm text-muted-foreground">Save a report</Text>
+                <View class="flex-row gap-2">
+                  {["json", "csv", "html"].map((format) => (
+                    <View
+                      role="button"
+                      class="rounded-(--radius) border border-border px-3 py-2 active:bg-accent"
+                      onPress={() =>
+                        void Convert.saveReport(settings().output || settings().input, format).then(
+                          (path) => reportPath.set(path),
+                        )
+                      }
+                    >
+                      <Text class="text-sm text-foreground">{format.toUpperCase()}</Text>
+                    </View>
+                  ))}
+                </View>
+                <If when={reportPath()}>
+                  <Text testID="report-path" class="text-xs font-mono text-muted-foreground break-all">
+                    {reportPath()}
+                  </Text>
+                </If>
               </View>
             </If>
 

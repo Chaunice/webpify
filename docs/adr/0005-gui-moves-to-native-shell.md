@@ -1,10 +1,10 @@
-# ADR-0005: The GUI moves to Native Shell; egui is on its way out
+# ADR-0005: The GUI is written on Native Shell
 
 - Status: accepted
 - Date: 2026-12-08
-- Related: `gui-nsh/`, `src/gui.rs`, ADR-0003
-- Supersedes: ADR-0003's "the GUI is frozen" for the NSH frontend. ADR-0003's
-  reasoning about egui stays on record and is not revoked.
+- Related: `gui-nsh/`, ADR-0003 (superseded)
+- Supersedes: ADR-0003. The egui GUI it froze was deleted on 2026-12-08;
+  that ADR's reasoning stays on record.
 
 ## Context
 
@@ -36,11 +36,14 @@ unknowns were settled before committing, by building a throwaway probe:
 1. The GUI is rewritten on NSH, in `gui-nsh/`: TSX for the interface, a Rust
    nshm (`ext/webpify-native`) for the conversion and the folder picker.
 2. New GUI capability lands in `gui-nsh`, not in `src/gui.rs`.
-3. `src/gui.rs` stays until the NSH GUI reaches parity — main path parity was
-   reached on 2026-12-08; the settings it has not ported yet (reports, the
-   config-file viewer) are named in `gui-nsh/README.md`.
-4. When parity is reached, `src/gui.rs` and the `egui`/`eframe` dependencies
-   are deleted in one commit, and this ADR is updated to say so.
+3. `src/gui.rs` and the `egui`/`eframe` dependencies are deleted. Parity was
+   reached on 2026-12-08: every `ConversionOptions` field, a dry-run count, and
+   report saving are in the NSH GUI. There was no config-file feature to port:
+   ADR-0001 made config files a CLI-only workflow, and the egui GUI never read
+   one either.
+4. `generate_report` now takes the directory to write into and returns the path
+   written. It previously wrote to the working directory and said so with
+   `println!`, which a GUI cannot show.
 
 ## Considered Options
 
@@ -58,8 +61,8 @@ unknowns were settled before committing, by building a throwaway probe:
 ## Consequences
 
 - The GUI is now testable. `nsh test` builds a runner and presses real views:
-  nine tests cover the main path, the skip-vs-overwrite distinction, the size
-  filter, and the theme's font and contrast.
+  eleven tests cover the main path, the skip-vs-overwrite distinction, the size
+  filter, report saving, and the theme's font and contrast.
 - A GUI change needs `nsh` on `PATH` and a first build of the NSH runtime
   (minutes). Subsequent runs are under a second. `cargo test` alone does not
   build the GUI.

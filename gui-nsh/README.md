@@ -40,9 +40,11 @@ The main path and every `ConversionOptions` field the CLI exposes:
 - "Count files", which scans with the same discovery rules as a run and
   reports how many files and how many bytes a run would take on, without
   writing anything
+- "Save a report" once a run finished, as JSON, CSV or HTML, written next to
+  the output
 
-Not ported yet from the egui GUI: report generation (JSON/CSV/HTML) and the
-config-file viewer. The egui GUI stays until those land.
+There is no config-file support, by decision: ADR-0001 makes config files a
+CLI workflow, and this form exposes every option directly.
 
 ## How the conversion runs
 
