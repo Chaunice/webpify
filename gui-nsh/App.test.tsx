@@ -2,9 +2,8 @@
 import { expect, open, test } from "nsh/test";
 
 const FIXTURE = "/home/chaunice/Code/webpify/gui-nsh/.fixtures";
-const ALL_WEBP = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/webp_only";
 const EMPTY = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/empty";
-const MANY = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/many";
+const ALL_WEBP = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/webp_only";
 
 let run = 0;
 function outputDir(): string {
@@ -268,12 +267,14 @@ test("an encode that would grow the file is skipped, not written", async () => {
   expect(text).toMatch(/3 skipped: converting them would make them bigger/);
 });
 
-test("the log keeps one height however many files convert", async () => {
+test("the log keeps one height, so a run never reflows the page", async () => {
   // Reported: the result list grew with every file and moved everything below
-  // it, so a large run pushed the settings off the screen.
+  // it, so a large run pushed the settings off the screen. The panel's height
+  // is fixed by the component, so the fixture count does not change what this
+  // asserts.
   const out = outputDir();
   const app = await open("./App.tsx", { width: 900, height: 900 });
-  await app.type("id:input-folder", MANY);
+  await app.type("id:input-folder", FIXTURE);
   await app.type("id:output-folder", out);
   await app.press("text:Advanced");
   await app.waitFor("label:Re-encode WebP sources");

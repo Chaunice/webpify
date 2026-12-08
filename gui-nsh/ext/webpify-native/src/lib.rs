@@ -274,13 +274,15 @@ fn why_empty(input: &std::path::Path, discovery: &DiscoveryOptions, found: usize
         if !entry.file_type().is_file() {
             continue;
         }
-        total += 1;
-        let ext = entry
+        let Some(ext) = entry
             .path()
             .extension()
             .and_then(|e| e.to_str())
             .map(|e| e.to_lowercase())
-            .unwrap_or_default();
+        else {
+            continue;
+        };
+        total += 1;
         if ext == "webp" {
             webp += 1;
         }
