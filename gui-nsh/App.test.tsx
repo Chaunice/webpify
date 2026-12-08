@@ -215,6 +215,28 @@ test("the content column follows the window width", async () => {
   expect(field!.width).toBeGreaterThan(1000);
 });
 
+test("zoom grows the icons and the primary button too", async () => {
+  // Regression: Icon took a size prop from Button, which handed it the
+  // unscaled constant, and Start carried an explicit height, so both stayed
+  // put while the text grew.
+  const app = await open("./App.tsx", { width: 620, height: 700 });
+  const button = () => app.layout("id:zoom-in")!.height;
+  const start = () => app.layout("id:start")!.height;
+  const from = { button: button(), start: start() };
+  await app.press("id:zoom-in");
+  expect(button()).toBeGreaterThan(from.button);
+  expect(start()).toBeGreaterThan(from.start);
+});
+
+test("the zoom controls are icons, not text", async () => {
+  // Regression: the minus was written "\u2212" in a prop, which JSX does not
+  // unescape, so it showed as that literal text.
+  const app = await open("./App.tsx");
+  const shown = app.texts().join(" ");
+  expect(shown).not.toContain("u2212");
+  expect(shown).not.toContain("\\u");
+});
+
 test("zoom scales the text and comes back", async () => {
   const app = await open("./App.tsx");
   const title = () => app.spanStyle("text:Webpify").fontSize;

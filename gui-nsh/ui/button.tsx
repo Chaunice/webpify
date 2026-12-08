@@ -51,7 +51,7 @@ export function Button(props: ButtonProps) {
     hoverBackground: () => (primary() ? color.ink : color.selected),
     onPress: () => props.onPress(),
   });
-  const iconSize = () => props.iconSize ?? icon.sm;
+  const iconSize = () => props.iconSize ?? icon.sm * zoom();
   const textTone = () =>
     primary()
       ? "buttonInk"

@@ -201,7 +201,8 @@ function App() {
                 tone="primary"
                 disabled={!settings().input || running()}
                 onPress={() => void start()}
-                style={{ flex: 1, height: control.lg }}
+                size={control.lg}
+                style={{ flex: 1 }}
               />
               <Button
                 label="Stop"
@@ -278,7 +279,7 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
       desktop={{ windowDrag: true }}
       style={{
         ...row,
-        height: control.lg + space[8],
+        height: (control.lg + space[8]) * zoom(),
         paddingHorizontal: space[16],
         gap: space[8],
         backgroundColor: c.surface,
@@ -303,23 +304,31 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
         </Label>
       </If>
       <If when={!props.chosen && props.progress.total === 0}>
-        <Label variant="caption" tone="faint">
-          Choose a folder to begin
-        </Label>
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
+          <Label variant="caption" tone="faint" lines={1}>
+            Choose a folder to begin
+          </Label>
+        </View>
       </If>
-      <View style={{ ...row, gap: space[4], marginLeft: space[8] }}>
-        <Chip
+      <View style={{ ...row, gap: space[4], marginLeft: space[8], flexShrink: 0 }}>
+        <Button
           testID="zoom-out"
-          label="\u2212"
+          icon={glyph.minus}
+          iconOnly
+          tone="ghost"
+          accessibilityLabel="Smaller"
           disabled={zoom() <= STEPS_MIN}
           onPress={() => cycleZoomBack()}
         />
-        <Label testID="zoom-level" variant="caption" tone="muted">
+        <Label testID="zoom-level" variant="caption" tone="muted" mono lines={1}>
           {zoomLabel()}
         </Label>
-        <Chip
+        <Button
           testID="zoom-in"
-          label="+"
+          icon={glyph.plus}
+          iconOnly
+          tone="ghost"
+          accessibilityLabel="Larger"
           disabled={zoom() >= STEPS_MAX}
           onPress={() => cycleZoom()}
         />

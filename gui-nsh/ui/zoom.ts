@@ -44,8 +44,21 @@ export async function loadZoom() {
 }
 
 /** Ctrl + wheel steps zoom; a notch is one step, a touchpad accumulates. */
+let wheelTravel = 0;
+
 export function wheelZoom(deltaY: number, precise: boolean) {
-  if (precise && Math.abs(deltaY) < 12) return;
+  if (!precise) {
+    step(deltaY < 0 ? 1 : -1);
+    return;
+  }
+  wheelTravel += deltaY;
+  while (Math.abs(wheelTravel) >= 40) {
+    step(wheelTravel < 0 ? 1 : -1);
+    wheelTravel -= wheelTravel < 0 ? -40 : 40;
+  }
+}
+
+function step(direction: number) {
   const at = STEPS.indexOf(zoom() as (typeof STEPS)[number]);
-  setZoom(STEPS[Math.max(0, Math.min(STEPS.length - 1, at + (deltaY > 0 ? 1 : -1)))]);
+  setZoom(STEPS[Math.max(0, Math.min(STEPS.length - 1, at + direction))]);
 }
