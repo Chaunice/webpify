@@ -38,6 +38,7 @@ pub struct Scan {
     pub bytes: f64,
     pub skipped: f64,
     pub error: String,
+    pub note: String,
 }
 
 #[derive(JsObject, Default, Clone)]
@@ -160,12 +161,16 @@ impl Convert {
         blocking(move || {
             let discovery = DiscoveryOptions::from(&options);
             match discover_files(&options.input_dir, &discovery) {
-                Ok(files) => Scan {
-                    files: files.len() as f64,
-                    bytes: files.iter().map(|f| f.size).sum::<u64>() as f64,
-                    skipped: 0.0,
-                    error: String::new(),
-                },
+                Ok(files) => {
+                    let (seen, note) = why_empty(&options.input_dir, &discovery, files.len());
+                    Scan {
+                        files: files.len() as f64,
+                        bytes: files.iter().map(|f| f.size).sum::<u64>() as f64,
+                        skipped: seen.saturating_sub(files.len()) as f64,
+                        error: String::new(),
+                        note,
+                    }
+                }
                 Err(error) => Scan {
                     error: format!("{error:#}"),
                     ..Scan::default()
@@ -220,6 +225,48 @@ impl Convert {
             run.cancelled.store(true, Ordering::Relaxed);
         }
     }
+}
+
+/// Counts every file under the folder and says why the run would be empty, so
+/// pressing Count files never answers with nothing at all.
+fn why_empty(input: &std::path::Path, discovery: &DiscoveryOptions, found: usize) -> (usize, String) {
+    let mut total = 0usize;
+    let mut webp = 0usize;
+    let mut images = 0usize;
+    for entry in walkdir::WalkDir::new(input).follow_links(false) {
+        let Ok(entry) = entry else { continue };
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        total += 1;
+        let ext = entry
+            .path()
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_lowercase())
+            .unwrap_or_default();
+        if ext == "webp" {
+            webp += 1;
+        }
+        if discovery.formats.contains(&ext) {
+            images += 1;
+        }
+    }
+    if found > 0 {
+        return (total, String::new());
+    }
+    let note = if total == 0 {
+        "The folder has no files in it.".to_string()
+    } else if images == 0 {
+        format!("None of the {total} files is an image this converts to.")
+    } else if webp == images && !discovery.reencode_webp {
+        format!(
+            "All {webp} images are already WebP. Turn on Re-encode WebP sources to convert them again."
+        )
+    } else {
+        format!("None of the {images} images passes the size filter.")
+    };
+    (total, note)
 }
 
 fn to_conversion(o: &Options) -> ConversionOptions {

@@ -80,18 +80,18 @@ function App() {
   const running = signal(false);
   const progress = signal<Progress>(empty);
   const started = signal(false);
-  const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "" });
+  const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "", note: "" });
   const reportPath = signal("");
   const advanced = signal(false);
 
   function set<K extends keyof Options>(key: K, value: Options[K]) {
     settings.update((s) => ({ ...s, [key]: value }));
-    scan.set({ files: 0, bytes: 0, skipped: 0, error: "" });
+    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "" });
   }
 
   function chooseQuality(quality: number) {
     settings.update((s) => ({ ...s, quality, lossless: false }));
-    scan.set({ files: 0, bytes: 0, skipped: 0, error: "" });
+    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "" });
   }
 
   let poller: ReturnType<typeof setInterval> | undefined;
@@ -127,6 +127,7 @@ function App() {
   }
 
   const done = () => progress().done >= 1 && !progress().error;
+  const counted = () => scan().files > 0 || scan().note !== "" || scan().error !== "";
 
   effect(() =>
     keymap.bind(
@@ -234,14 +235,21 @@ function App() {
               />
             </View>
 
-            <If when={scan().files > 0}>
-              <View testID="scan-result" style={{ ...row, gap: space[8] }}>
-                <Label variant="small" tone="mutedInk">
-                  {`${scan().files} files · ${formatBytes(scan().bytes)}`}
-                </Label>
-                <If when={scan().skipped > 0}>
+            <If when={counted()}>
+              <View testID="scan-result" style={{ ...row, gap: space[8], flexWrap: "wrap" }}>
+                <If when={scan().files > 0}>
+                  <Label variant="small" tone="mutedInk">
+                    {`${scan().files} files · ${formatBytes(scan().bytes)}`}
+                  </Label>
+                </If>
+                <If when={scan().files > 0 && scan().skipped > 0}>
                   <Label variant="small" tone="faint">
-                    {`· ${scan().skipped} would be skipped`}
+                    {`· ${scan().skipped} skipped`}
+                  </Label>
+                </If>
+                <If when={!!scan().note}>
+                  <Label variant="small" tone="faint">
+                    {scan().note}
                   </Label>
                 </If>
               </View>

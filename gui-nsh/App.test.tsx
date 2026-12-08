@@ -2,6 +2,8 @@
 import { expect, open, test } from "nsh/test";
 
 const FIXTURE = "/home/chaunice/Code/webpify/gui-nsh/.fixtures";
+const ALL_WEBP = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/webp_only";
+const EMPTY = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/empty";
 
 let run = 0;
 function outputDir(): string {
@@ -229,6 +231,27 @@ test("no text is larger than a heading or smaller than a caption", async () => {
     if (!style) continue;
     expect([10, 12, 16]).toContain(Math.round(style.fontSize));
   }
+});
+
+test("counting a folder of only webp says so", async () => {
+  // Reported as "Count files does nothing". It counted nothing, because webp
+  // sources are skipped unless Re-encode is on, and the result was hidden
+  // whenever the count was zero. It now always answers.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", ALL_WEBP);
+  await app.press("text:Count files");
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
+  const shown = app.texts().join("\n");
+  expect(shown).toMatch(/already WebP/);
+  expect(shown).toMatch(/Re-encode WebP/);
+});
+
+test("an empty folder is answered too", async () => {
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", EMPTY);
+  await app.press("text:Count files");
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
+  expect(app.texts().join("\n")).toMatch(/no files in it/);
 });
 
 test("Control plus and minus step the zoom", async () => {
