@@ -3,6 +3,7 @@ import type { JSX } from "nsh/types";
 import { colors, defaultFont, defaultMonoFont, density } from "./theme";
 import { densities, opacity, space, tracking, weight, type TextVariant, typeScale } from "./tokens";
 import type { Palette } from "./palette";
+import { zoom } from "./zoom";
 
 interface LabelProps {
   children?: JSX.Element | string | number;
@@ -20,14 +21,14 @@ export function Label(props: LabelProps) {
   const c = colors();
   const role = () => props.variant ?? densities[density()].text;
   const face = () => typeScale[role()];
-  const scaled = () => face().size * fontScale();
+  const scaled = () => face().size * fontScale() * zoom();
   return (
     <Text
       testID={props.testID}
       style={{
         fontFamily: props.mono ? defaultMonoFont : defaultFont,
         fontSize: scaled(),
-        lineHeight: face().line * fontScale(),
+        lineHeight: face().line * fontScale() * zoom(),
         fontWeight: props.weight ?? weight.regular,
         color: c[props.tone ?? "ink"],
         numberOfLines: props.lines,

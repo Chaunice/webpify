@@ -1,6 +1,7 @@
 import { Image } from "nsh";
 import { colors, density } from "./theme";
 import { densities } from "./tokens";
+import { zoom } from "./zoom";
 import type { Palette } from "./palette";
 
 export function Icon(props: {
@@ -11,7 +12,7 @@ export function Icon(props: {
   testID?: string;
 }) {
   const c = colors();
-  const size = () => props.size ?? densities[density()].icon;
+  const size = () => (props.size ?? densities[density()].icon) * zoom();
   const src = () =>
     "data:image/svg+xml," +
     encodeURIComponent(

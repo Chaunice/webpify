@@ -5,6 +5,7 @@ import { colors, row } from "./theme";
 import { icon, opacity, space, weight } from "./tokens";
 import { Icon } from "./icon";
 import { Label } from "./text";
+import { zoom } from "./zoom";
 import type { Palette } from "./palette";
 import type { TextVariant } from "./tokens";
 
@@ -39,7 +40,7 @@ export function Button(props: ButtonProps) {
   const color = colors();
   const primary = () => props.tone === "primary";
   const ghost = () => props.tone === "ghost";
-  const size = () => props.size ?? 24;
+  const size = () => (props.size ?? 24) * zoom();
   const press = createPressable({
     label: () => props.accessibilityLabel ?? props.label,
     disabled: () => Boolean(props.disabled),

@@ -4,6 +4,7 @@ import { colors, row } from "./theme";
 import { icon, space, weight } from "./tokens";
 import { Icon } from "./icon";
 import { Label } from "./text";
+import { zoom } from "./zoom";
 import type { Palette } from "./palette";
 
 export function Chip(props: {
@@ -56,7 +57,7 @@ export function Chip(props: {
       style={{
         ...row,
         gap: space[4],
-        height: 20,
+        height: 20 * zoom(),
         paddingHorizontal: space[8],
         borderWidth: 1,
         borderColor: props.selected ? c.ink : c.border,

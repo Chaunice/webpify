@@ -10,6 +10,7 @@ import { ToggleSwitch } from "./ui/selection";
 import { Card, Separator } from "./ui/surface";
 import { ListRow, SectionHeader } from "./ui/list-row";
 import { foldNext } from "./ui/motion";
+import { STEPS_MAX, STEPS_MIN, cycleZoom, cycleZoomBack, loadZoom, wheelZoom, zoom, zoomLabel } from "./ui/zoom";
 import { Icon } from "./ui/icon";
 import { Caption, Label } from "./ui/text";
 import { colors, row } from "./ui/theme";
@@ -129,12 +130,19 @@ function App() {
 
   return (
     <Window id="main" defaultSize={initialSize()}>
-      <View style={{ flex: 1, backgroundColor: c.canvas }}>
+      <View
+        style={{ flex: 1, backgroundColor: c.canvas }}
+        onWheel={(e) => {
+          if (e.modifiers.control) {
+            wheelZoom(e.delta.y, e.deltaMode === "points");
+          }
+        }}
+      >
         <Header progress={progress()} scan={scan()} chosen={!!settings().input} />
         <Bar running={running()} finished={done()} percent={percent(progress())} />
 
         <Scroll style={{ flex: 1 }}>
-          <View style={{ padding: space[16], gap: space[12], width: "100%", maxWidth: 960 }}>
+          <View style={{ padding: space[16], gap: space[12] }}>
             <FormField label="Source folder">
               <PathRow
                 testID="input-folder"
@@ -299,6 +307,23 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
           Choose a folder to begin
         </Label>
       </If>
+      <View style={{ ...row, gap: space[4], marginLeft: space[8] }}>
+        <Chip
+          testID="zoom-out"
+          label="\u2212"
+          disabled={zoom() <= STEPS_MIN}
+          onPress={() => cycleZoomBack()}
+        />
+        <Label testID="zoom-level" variant="caption" tone="muted">
+          {zoomLabel()}
+        </Label>
+        <Chip
+          testID="zoom-in"
+          label="+"
+          disabled={zoom() >= STEPS_MAX}
+          onPress={() => cycleZoom()}
+        />
+      </View>
     </View>
   );
 }
@@ -327,7 +352,7 @@ function PathRow(props: {
 }) {
   return (
     <View style={{ ...row, gap: space[8] }}>
-      <View style={{ flex: 1 }}>
+      <View style={{ flexGrow: 1, flexShrink: 1 }}>
         <Field
           testID={props.testID}
           label={props.placeholder ?? "folder"}
@@ -627,5 +652,7 @@ function Settings(props: {
     </View>
   );
 }
+
+void loadZoom();
 
 mount(App);

@@ -204,6 +204,27 @@ test("choosing a quality takes it out of lossless", async () => {
   expect(shown()).toBe("q65");
 });
 
+test("the content column follows the window width", async () => {
+  // Regression: a maxWidth on the column capped it at 960, so on a wide
+  // window the fields stopped growing and left a band of empty space.
+  const app = await open("./App.tsx", { width: 1200, height: 800 });
+  const field = app.layout("id:input-folder");
+  const label = app.layout("text:Source folder");
+  expect(field).not.toBeNull();
+  expect(label!.width).toBeGreaterThan(1100);
+  expect(field!.width).toBeGreaterThan(1000);
+});
+
+test("zoom scales the text and comes back", async () => {
+  const app = await open("./App.tsx");
+  const title = () => app.spanStyle("text:Webpify").fontSize;
+  const before = title();
+  await app.press("id:zoom-in");
+  expect(title()).toBeGreaterThan(before);
+  await app.press("id:zoom-out");
+  expect(title()).toBe(before);
+});
+
 test("a settings row keeps its control inside the row", async () => {
   // Regression: ListRow insets its own 16px, so a row placed inside an
   // already-padded container pushed its trailing control past the edge and

@@ -5,6 +5,7 @@ import { control, space, weight, typeScale } from "./tokens";
 import type { TextVariant } from "./tokens";
 import type { JSX } from "nsh/types";
 import { Label } from "./text";
+import { zoom } from "./zoom";
 
 export function Field(props: {
   label: string;
@@ -39,7 +40,8 @@ export function Field(props: {
         fontFamily: defaultFont,
         fontSize: face.size,
         lineHeight: face.line,
-        height: props.compact ? control.md : space[32],
+        width: "100%",
+        height: (props.compact ? control.md : space[32]) * zoom(),
         paddingHorizontal: space[8],
         paddingVertical: props.compact ? 0 : space[4],
         borderWidth: 1,
@@ -60,7 +62,7 @@ export function FormField(props: {
 }) {
   return (
     <View
-      style={{ gap: space[4], ...props.style }}
+      style={{ gap: space[4], width: "100%", ...props.style }}
     >
       <Label variant="small" weight={weight.strong}>
         {props.label}
