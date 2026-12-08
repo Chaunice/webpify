@@ -46,6 +46,22 @@ The main path and every `ConversionOptions` field the CLI exposes:
 There is no config-file support, by decision: ADR-0001 makes config files a
 CLI workflow, and this form exposes every option directly.
 
+## Controls are drawn, not borrowed
+
+NSH 0.8.1's `Switch`, `Checkbox` and `Select` lay out at zero size on every
+target tried — `app.layout()` returns `null` for each, so they draw nothing and
+cannot be pressed. Measured on Windows and in a headless run; no build feature
+turns them on.
+
+The app therefore draws its own: `Track` for the on/off switches (the row around
+it takes the press, so the label is a target too) and `Segmented` for the
+one-of-many choices, which also take one press instead of two. Both are built
+from `View` and `Text`, which do lay out.
+
+A test asserts every control in the settings panel has a usable size, so if a
+future NSH fixes the built-ins, or breaks something else, this shows up rather
+than producing another window full of dead controls.
+
 ## How the conversion runs
 
 `Convert.start` returns immediately and runs the conversion on the runtime's

@@ -1,7 +1,7 @@
 import { mount, signal, Text, View, Scroll } from "nsh";
 import { Window } from "nsh/desktop";
 import type { JSX } from "nsh/types";
-import { Input, Switch, Select } from "nsh/base";
+import { Input } from "nsh/base";
 import { Convert, Picker, Options, Progress, Scan } from "webpify-native";
 
 
@@ -164,17 +164,15 @@ function App() {
               <If when={settingsOpen()}>
                 <View class="gap-4 border-t border-border p-4">
                   <Row label="Output format" hint="AVIF is smaller but much slower, and has no lossless mode.">
-                    <View testID="format">
-                    <Select
+                    <Segmented
                       value={settings().format}
-                      items={[
+                      options={[
                         { value: "webp", title: "WebP" },
                         { value: "avif", title: "AVIF" },
                       ]}
-                      onChange={({ value }) => value && set("format", value)}
-                      class="w-40"
+                      disabled={running()}
+                      onChange={(value) => set("format", value)}
                     />
-                    </View>
                   </Row>
 
                   <Toggle
@@ -226,18 +224,16 @@ function App() {
                   </Row>
 
                   <Row label="After converting" hint="What to do with each source once its output is written.">
-                    <View testID="replace-input">
-                    <Select
+                    <Segmented
                       value={settings().replaceInput}
-                      items={[
+                      options={[
                         { value: "off", title: "Keep the source" },
                         { value: "recycle", title: "Move to the recycle bin" },
                         { value: "delete", title: "Delete it" },
                       ]}
-                      onChange={({ value }) => value && set("replaceInput", value)}
-                      class="w-56"
+                      disabled={running()}
+                      onChange={(value) => set("replaceInput", value)}
                     />
-                    </View>
                   </Row>
 
                   <If when={settings().replaceInput !== "off"}>
@@ -439,6 +435,71 @@ function formatBytes(bytes: number): string {
   return `${bytes} B`;
 }
 
+/**
+ * A switch, drawn from views. NSH 0.8.1's `Switch` lays out at zero size
+ * (`app.layout` returns null for it on every target tested), so the app draws
+ * its own; the row around it takes the press.
+ */
+function Track(props: { checked: boolean }) {
+  return (
+    <View
+      classList={{
+        "h-6 w-11 rounded-full p-0.5": true,
+        "bg-primary": props.checked,
+        "bg-secondary border border-border": !props.checked,
+      }}
+    >
+      <View
+        classList={{
+          "h-5 w-5 rounded-full": true,
+          "bg-primary-foreground": props.checked,
+          "bg-muted-foreground": !props.checked,
+        }}
+        style={{ marginLeft: props.checked ? 20 : 0 }}
+      />
+    </View>
+  );
+}
+
+/**
+ * A pick-one control, drawn from views. `Select` lays out at zero size in NSH
+ * 0.8.1, so the choices are chips, which also take one press instead of two.
+ */
+function Segmented<T extends string>(props: {
+  value: T;
+  options: { value: T; title: string }[];
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View class="flex-row flex-wrap gap-2">
+      {props.options.map((option) => (
+        <View
+          role="button"
+          classList={{
+            "rounded-(--radius) border px-3.5 py-2 active:opacity-90": true,
+            "border-primary bg-primary": props.value === option.value,
+            "border-border bg-secondary": props.value !== option.value,
+            "opacity-40": props.disabled,
+          }}
+          disabled={props.disabled}
+          onPress={() => props.onChange(option.value)}
+        >
+          <Text
+            classList={{
+              "text-sm": true,
+              "font-medium text-primary-foreground": props.value === option.value,
+              "text-secondary-foreground": props.value !== option.value,
+            }}
+          >
+            {option.title}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Row(props: { label: string; hint?: string; children: JSX.Element }) {
   return (
     <View class="gap-1.5">
@@ -477,11 +538,7 @@ function Toggle(props: {
           <Text class="text-xs text-muted-foreground">{props.hint}</Text>
         </If>
       </View>
-      <Switch
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={({ checked }) => props.onChange(checked)}
-      />
+      <Track checked={props.checked} />
     </View>
   );
 }

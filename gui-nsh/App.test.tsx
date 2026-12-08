@@ -148,3 +148,43 @@ test("offers no report before a run has finished", async () => {
   const app = await open("./App.tsx");
   expect(app.texts().join("\n")).not.toContain("Save a report");
 });
+
+test("every control in the settings panel lays out at a usable size", async () => {
+  // Regression: NSH 0.8.1's Switch, Checkbox and Select lay out at zero size —
+  // `app.layout` returned null for all three — so five settings could not be
+  // touched at all. The controls here are drawn from View and Text instead.
+  const app = await open("./App.tsx");
+  await app.press("text:Advanced settings");
+  await app.waitFor("text:Overwrite existing files");
+
+  for (const label of [
+    "WebP",
+    "AVIF",
+    "Overwrite existing files",
+    "Keep folder structure",
+    "Re-encode existing WebP",
+    "Keep the source",
+    "Move to the recycle bin",
+    "Delete it",
+  ]) {
+    const layout = app.layout(`text:${label}`);
+    expect(layout).not.toBeNull();
+    expect(layout!.width).toBeGreaterThan(20);
+    expect(layout!.height).toBeGreaterThan(10);
+  }
+});
+
+test("the output format can be switched to AVIF", async () => {
+  const out = outputDir();
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", out);
+  await app.press("text:Advanced settings");
+  await app.waitFor("text:AVIF");
+  await app.press("text:AVIF");
+  await app.press("text:Start");
+  await waitForSummary(app);
+
+  const files = await app.texts();
+  expect(files.join("\n")).toMatch(/3 converted, 0 failed/);
+});
