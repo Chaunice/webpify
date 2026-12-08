@@ -7,5 +7,18 @@
     "webpify-native": {
       "path": "ext/webpify-native"
     }
+  },
+  "theme": "theme.json",
+  "appearance": "system",
+  "window": {
+    "title": "Webpify",
+    "defaultSize": {
+      "width": 720,
+      "height": 560
+    },
+    "minSize": {
+      "width": 560,
+      "height": 420
+    }
   }
 }

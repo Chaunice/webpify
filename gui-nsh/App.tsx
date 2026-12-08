@@ -31,26 +31,13 @@ function App() {
   const lossless = signal(false);
   const running = signal(false);
   const progress = signal<Progress>(empty);
+  const started = signal(false);
 
   let poller: ReturnType<typeof setInterval> | undefined;
 
   function stopPolling() {
     if (poller !== undefined) clearInterval(poller);
     poller = undefined;
-  }
-
-  function watch() {
-    stopPolling();
-    running.set(true);
-    progress.set(Convert.poll());
-    poller = setInterval(() => {
-      const next = Convert.poll();
-      progress.set(next);
-      if (next.done >= 1 || next.error) {
-        running.set(false);
-        stopPolling();
-      }
-    }, 150);
   }
 
   async function start() {
@@ -65,104 +52,162 @@ function App() {
       progress.set({ ...empty, error: refused, done: 1 });
       return;
     }
-    watch();
+    started.set(true);
+    running.set(true);
+    progress.set(Convert.poll());
+    poller = setInterval(() => {
+      const next = Convert.poll();
+      progress.set(next);
+      if (next.done >= 1 || next.error) {
+        running.set(false);
+        stopPolling();
+      }
+    }, 150);
   }
 
   return (
     <Window id="main">
-      <View style={{ flex: 1, padding: 20, gap: 14 }}>
-        <Text style={{ fontSize: 19, fontWeight: "600" }}>Webpify</Text>
-
-        <Folder
-          label="From"
-          testID="input-folder"
-          value={input()}
-          disabled={running()}
-          pick={(path) => input.set(path)}
-        />
-        <Folder
-          label="To"
-          testID="output-folder"
-          value={output()}
-          placeholder={input() ? input() + "/webp_output" : "Same folder, in webp_output"}
-          disabled={running()}
-          pick={(path) => output.set(path)}
-        />
-
-        <Text style={{ fontSize: 12, opacity: 0.6 }}>Quality</Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {QUALITY_PRESETS.map((preset) => (
-            <Chip
-              label={`${preset.label} · ${preset.quality}`}
-              selected={quality() === preset.quality && !lossless()}
-              disabled={running() || lossless()}
-              onPress={() => quality.set(preset.quality)}
-            />
-          ))}
-          <Chip
-            label="Lossless"
-            selected={lossless()}
-            disabled={running()}
-            onPress={() => lossless.update((v) => !v)}
-          />
-        </View>
-
-        <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingTop: 4 }}>
-          <Chip
-            label={running() ? "Converting…" : "Start"}
-            selected={!running()}
-            disabled={!input() || running()}
-            onPress={() => void start()}
-          />
-          {running() ? (
-            <View
-              role="button"
-              hitSlop={8}
-              style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 6, backgroundColor: "#3f3f46" }}
-              onPress={() => {
-                Convert.cancel();
-                running.set(false);
-                stopPolling();
-              }}
-            >
-              <Text style={{ fontSize: 13, color: "#fafafa" }}>Stop</Text>
+      <View class="flex-1 bg-background">
+        <Scroll class="flex-1">
+          <View class="p-6 gap-5">
+            <View class="gap-1">
+              <Text class="text-2xl font-semibold text-foreground">Webpify</Text>
+              <Text class="text-sm text-muted-foreground">Batch convert images to WebP</Text>
             </View>
-          ) : null}
-          <View style={{ flex: 1 }} />
-          <Text style={{ fontSize: 12, opacity: 0.6 }}>{statusLine(progress())}</Text>
-        </View>
 
-        <If when={progress().error}>
-          <Text style={{ fontSize: 13, color: "#f87171" }}>{progress().error}</Text>
-        </If>
-
-        <If when={progress().total > 0}>
-          <Bar percent={percent(progress())} />
-        </If>
-
-        <If when={progress().log.length > 0}>
-          <Text style={{ fontSize: 12, opacity: 0.6 }}>Log</Text>
-          <Scroll style={{ flex: 1, minHeight: 120, padding: 8, borderRadius: 6, backgroundColor: "#18181b" }}>
-            <View style={{ gap: 2 }}>
-              {progress().log.map((line) => (
-                <Text style={{ fontSize: 11, fontFamily: "monospace", color: "#d4d4d8" }}>{line}</Text>
-              ))}
+            <View class="gap-4 rounded-(--radius) border border-border bg-card p-4">
+              <Folder
+                label="Source folder"
+                testID="input-folder"
+                value={input()}
+                placeholder="Choose a folder of images"
+                disabled={running()}
+                onPick={(path) => input.set(path)}
+              />
+              <Folder
+                label="Output folder"
+                testID="output-folder"
+                value={output()}
+                placeholder={input() ? `${input()}/webp_output` : "Alongside the source, in webp_output"}
+                disabled={running()}
+                onPick={(path) => output.set(path)}
+              />
             </View>
-          </Scroll>
-        </If>
-        <If when={progress().log.length === 0}>
-          <View style={{ flex: 1 }} />
-        </If>
+
+            <View class="gap-2 rounded-(--radius) border border-border bg-card p-4">
+              <Text class="text-sm text-muted-foreground">Quality</Text>
+              <View class="flex-row flex-wrap gap-2">
+                {QUALITY_PRESETS.map((preset) => (
+                  <Choice
+                    label={`${preset.label} · ${preset.quality}`}
+                    selected={quality() === preset.quality && !lossless()}
+                    disabled={running() || lossless()}
+                    onPress={() => quality.set(preset.quality)}
+                  />
+                ))}
+                <Choice
+                  label="Lossless"
+                  selected={lossless()}
+                  disabled={running()}
+                  onPress={() => lossless.update((v) => !v)}
+                />
+              </View>
+            </View>
+
+            <View class="flex-row items-center gap-3">
+              <View
+                role="button"
+                classList={{
+                  "rounded-(--radius) bg-primary px-5 py-2.5 active:opacity-90": !running(),
+                  "rounded-(--radius) bg-muted px-5 py-2.5": running(),
+                  "opacity-50": !input(),
+                }}
+                disabled={!input() || running()}
+                onPress={() => void start()}
+              >
+                <Text
+                  classList={{
+                    "text-sm font-medium text-primary-foreground": !running(),
+                    "text-sm font-medium text-muted-foreground": running(),
+                  }}
+                >
+                  {running() ? "Converting…" : "Start"}
+                </Text>
+              </View>
+
+              <If when={running()}>
+                <View
+                  role="button"
+                  class="rounded-(--radius) border border-border px-4 py-2.5 active:bg-accent"
+                  onPress={() => {
+                    Convert.cancel();
+                    running.set(false);
+                    stopPolling();
+                  }}
+                >
+                  <Text class="text-sm text-foreground">Stop</Text>
+                </View>
+              </If>
+
+              <View class="flex-1" />
+              <Text class="text-sm text-muted-foreground">{statusLine(progress())}</Text>
+            </View>
+
+            <If when={progress().error}>
+              <View class="rounded-(--radius) bg-destructive/10 p-3">
+                <Text class="text-sm text-destructive">{progress().error}</Text>
+              </View>
+            </If>
+
+            <If when={progress().total > 0}>
+              <View class="gap-2">
+                <View class="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <View
+                    class="h-1.5 rounded-full bg-primary"
+                    style={{ width: `${percent(progress())}%` }}
+                  />
+                </View>
+                <View class="flex-row items-center justify-between">
+                  <Text class="text-xs text-muted-foreground">
+                    {countsLine(progress())}
+                  </Text>
+                  <Text class="text-xs text-muted-foreground">{percent(progress())}%</Text>
+                </View>
+              </View>
+            </If>
+
+            <If when={started()}>
+              <View class="gap-2">
+                <Text class="text-sm text-muted-foreground">Log</Text>
+                <View class="rounded-(--radius) border border-border bg-muted p-2">
+                  <View class="gap-1">
+                    <If when={progress().log.length === 0}>
+                      <Text class="text-xs text-muted-foreground">No files yet</Text>
+                    </If>
+                    {progress().log.map((line) => (
+                      <Text class="text-xs font-mono text-foreground">{line}</Text>
+                    ))}
+                  </View>
+                </View>
+              </View>
+            </If>
+          </View>
+        </Scroll>
       </View>
     </Window>
   );
 }
 
+function countsLine(p: Progress): string {
+  if (p.done >= 1) return p.summary;
+  return `${p.processed} of ${p.total}${p.failed ? ` · ${p.failed} failed` : ""}`;
+}
+
 function statusLine(p: Progress): string {
-  if (p.error) return "failed";
-  if (p.done >= 1) return p.summary || "done";
-  if (p.total === 0) return "";
-  return `${p.processed} / ${p.total}${p.failed ? ` · ${p.failed} failed` : ""}`;
+  if (p.error) return "Failed";
+  if (p.done >= 1) return "Done";
+  if (p.total > 0) return "Working";
+  return "";
 }
 
 function Folder(props: {
@@ -171,67 +216,63 @@ function Folder(props: {
   placeholder?: string;
   disabled?: boolean;
   testID?: string;
-  pick: (path: string) => void;
+  onPick: (path: string) => void;
 }) {
   return (
-    <View style={{ gap: 4 }}>
-      <Text style={{ fontSize: 12, opacity: 0.6 }}>{props.label}</Text>
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+    <View class="gap-1.5">
+      <Text class="text-sm text-muted-foreground">{props.label}</Text>
+      <View class="flex-row items-center gap-2">
         <Input
           testID={props.testID}
           value={props.value}
-          placeholder={props.placeholder || "Choose a folder…"}
+          placeholder={props.placeholder}
           readonly={!!props.disabled}
           autoCorrect={false}
           autoCapitalize="none"
-          onChange={({ value }) => props.pick(value)}
-          style={{
-            flex: 1,
-            fontSize: 13,
-            fontFamily: "monospace",
-            padding: 9,
-            borderRadius: 6,
-            backgroundColor: "#18181b",
-            opacity: props.disabled ? 0.5 : 1,
+          onChange={({ value }) => props.onPick(value)}
+          classList={{
+            "flex-1 rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground font-mono": true,
+            "opacity-50": props.disabled,
           }}
         />
         <View
           role="button"
+          classList={{
+            "rounded-(--radius) border border-border px-3 py-2 active:bg-accent": true,
+            "opacity-50": props.disabled,
+          }}
           disabled={props.disabled}
-          hitSlop={8}
-          style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 6, backgroundColor: "#27272a", opacity: props.disabled ? 0.5 : 1 }}
-          onPress={() => void Picker.folder().then((path) => path && props.pick(path))}
+          onPress={() => void Picker.folder().then((path) => path && props.onPick(path))}
         >
-          <Text style={{ fontSize: 13, color: "#e4e4e7" }}>Browse…</Text>
+          <Text class="text-sm text-foreground">Browse</Text>
         </View>
       </View>
     </View>
   );
 }
 
-function Chip(props: { label: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+function Choice(props: { label: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <View
       role="button"
-      disabled={props.disabled}
-      style={{
-        paddingVertical: 8,
-        paddingHorizontal: 14,
-        borderRadius: 6,
-        backgroundColor: props.selected ? "#2563eb" : "#27272a",
-        opacity: props.disabled ? 0.45 : 1,
+      classList={{
+        "rounded-(--radius) border px-3.5 py-2 active:opacity-90": true,
+        "border-primary bg-primary": props.selected,
+        "border-border bg-secondary": !props.selected,
+        "opacity-40": props.disabled,
       }}
+      disabled={props.disabled}
       onPress={props.onPress}
     >
-      <Text style={{ fontSize: 13, color: props.selected ? "#ffffff" : "#e4e4e7" }}>{props.label}</Text>
-    </View>
-  );
-}
-
-function Bar(props: { percent: number }) {
-  return (
-    <View style={{ height: 6, borderRadius: 3, backgroundColor: "#27272a", overflow: "hidden" }}>
-      <View style={{ height: 6, width: `${props.percent}%`, backgroundColor: "#2563eb" }} />
+      <Text
+        classList={{
+          "text-sm": true,
+          "font-medium text-primary-foreground": props.selected,
+          "text-secondary-foreground": !props.selected,
+        }}
+      >
+        {props.label}
+      </Text>
     </View>
   );
 }

@@ -62,3 +62,21 @@ test("a running conversion disables Start", async () => {
   await app.waitFor("text:Converting…");
   await waitForSummary(app);
 });
+
+test("text uses the app's font, not a serif fallback", async () => {
+  // Regression: without a theme file, class-based text resolved to a serif
+  // family on Windows and the whole window looked broken.
+  const app = await open("./App.tsx");
+  const heading = app.spanStyle("text:Webpify");
+  expect(heading.fontFamily).toBe("Segoe UI Variable Text");
+  const label = app.spanStyle("text:Quality");
+  expect(label.fontFamily).toBe("Segoe UI Variable Text");
+});
+
+test("muted labels keep enough contrast to read", async () => {
+  const app = await open("./App.tsx");
+  // #737373 on the light background: the old 0.6 opacity dropped it to ~#8e8e8e
+  // and the labels vanished. Theme tokens carry their own contrast.
+  const label = app.spanStyle("text:Source folder");
+  expect(label.color).toBe("#737373ff");
+});

@@ -1,0 +1,23 @@
+{
+  "cssVars": {
+    "theme": {
+      "radius": "0.5rem",
+      "font-sans": "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif",
+      "font-mono": "Cascadia Mono, Consolas, monospace"
+    },
+    "light": {
+      "background": "oklch(0.985 0 0)",
+      "foreground": "oklch(0.145 0 0)",
+      "primary": "oklch(0.55 0.19 258)",
+      "primary-foreground": "oklch(0.985 0 0)",
+      "ring": "oklch(0.55 0.19 258)"
+    },
+    "dark": {
+      "background": "oklch(0.16 0 0)",
+      "foreground": "oklch(0.96 0 0)",
+      "primary": "oklch(0.62 0.19 258)",
+      "primary-foreground": "oklch(0.99 0 0)",
+      "ring": "oklch(0.62 0.19 258)"
+    }
+  }
+}
