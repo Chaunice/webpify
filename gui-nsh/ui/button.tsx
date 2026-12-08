@@ -51,7 +51,7 @@ export function Button(props: ButtonProps) {
     selected: () => props.selected,
     expanded: () => props.expanded,
     focusRingKind: props.focusRingKind,
-    hoverBackground: () => (primary() ? color.ink : color.selected),
+    hoverBackground: () => (primary() ? color.hoverStrong : color.hover),
     onPress: () => props.onPress(),
   });
   const iconSize = () => props.iconSize ?? icon.sm * zoom();
@@ -78,7 +78,7 @@ export function Button(props: ButtonProps) {
       onMouseEnter={press.onMouseEnter}
       onMouseLeave={press.onMouseLeave}
       hoverStyle={press.hoverStyle()}
-      activeStyle={press.activeStyle()}
+      activeStyle={press.activeStyle}
       focusVisibleStyle={press.focusVisibleStyle()}
       style={{
         ...row,

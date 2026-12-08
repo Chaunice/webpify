@@ -1,4 +1,5 @@
 import { View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { createPressable } from "./pressable";
 import { colors } from "./theme";
@@ -53,18 +54,19 @@ export function Card(props: {
     return <View style={baseStyle()}>{props.children}</View>;
   }
   return (
-    <View
-      role="button"
+    <BaseButton
       accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={press.accessibilityState()}
       onMouseEnter={press.onMouseEnter}
       onMouseLeave={press.onMouseLeave}
       onPress={press.press}
+      onPressDown={press.pressDown}
+      onPressUp={press.pressUp}
       hoverStyle={press.hoverStyle()}
+      activeStyle={press.activeStyle}
       focusVisibleStyle={press.focusVisibleStyle()}
       style={baseStyle()}
     >
       {props.children}
-    </View>
+    </BaseButton>
   );
 }

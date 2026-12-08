@@ -24,7 +24,7 @@ export function Chip(props: {
     label: () => props.accessibilityLabel ?? props.label,
     selected: () => props.selected,
     disabled: () => Boolean(props.disabled),
-    hoverBackground: () => c.selected,
+    hoverBackground: () => c.hover,
     onPress: () => props.onPress?.(),
   });
   const bg = (): string =>
@@ -55,7 +55,7 @@ export function Chip(props: {
       onMouseEnter={press.onMouseEnter}
       onMouseLeave={press.onMouseLeave}
       hoverStyle={press.hoverStyle()}
-      activeStyle={press.activeStyle()}
+      activeStyle={press.activeStyle}
       focusVisibleStyle={press.focusVisibleStyle()}
       style={{
         ...row,

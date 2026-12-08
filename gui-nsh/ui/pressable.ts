@@ -33,11 +33,9 @@ export function createPressable(options: PressableOptions) {
   const press = () => { if (interactive()) options.onPress?.(); };
   const pressDown = () => { if (interactive()) pressed.set(true); };
   const pressUp = () => pressed.set(false);
-  const activeStyle = (): Record<string, unknown> | undefined =>
-    pressed() && !disabled() ? { opacity: 0.72 } : undefined;
   const hoverStyle = (): Record<string, unknown> | undefined => {
     if (disabled()) return undefined;
-    const bg = options.hoverBackground ? options.hoverBackground() : c.selected;
+    const bg = options.hoverBackground ? options.hoverBackground() : c.hover;
     return bg ? { backgroundColor: bg } : undefined;
   };
 
@@ -46,7 +44,7 @@ export function createPressable(options: PressableOptions) {
     pressed: () => pressed(),
     pressDown,
     pressUp,
-    activeStyle,
+    activeStyle: { opacity: 0.72 } as Record<string, unknown>,
     disabled,
     busy,
     interactive,

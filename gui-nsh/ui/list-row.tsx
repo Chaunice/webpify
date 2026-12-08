@@ -1,4 +1,5 @@
 import { View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
 import type { JSX } from "nsh/types";
 import { createPressable } from "./pressable";
 import { colors, row } from "./theme";
@@ -66,20 +67,22 @@ export function ListRow(props: {
     );
   }
   return (
-    <View
+    <BaseButton
       testID={props.testID}
-      role="button"
       accessibilityLabel={props.accessibilityLabel ?? props.title}
-      accessibilityState={press.accessibilityState()}
+      disabled={props.disabled}
       onPress={press.press}
+      onPressDown={press.pressDown}
+      onPressUp={press.pressUp}
       onMouseEnter={press.onMouseEnter}
       onMouseLeave={press.onMouseLeave}
       hoverStyle={press.hoverStyle()}
+      activeStyle={press.activeStyle}
       focusVisibleStyle={press.focusVisibleStyle()}
       style={baseStyle()}
     >
       {inner()}
-    </View>
+    </BaseButton>
   );
 }
 

@@ -36,6 +36,16 @@ async function waitForSummary(app: { texts(): string[] }): Promise<string> {
   throw new Error(`no result; on screen:\n${app.texts().join("\n")}`);
 }
 
+test("a chip answers the pointer with a different background", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  const before = await app.viewStyle("id:quality-90");
+  await app.hover("id:quality-90");
+  await app.wait(120);
+  const after = await app.viewStyle("id:quality-90");
+  // The hover wash has to be visible, not a one-step nudge in the same tone.
+  expect(before?.backgroundColor).not.toBe(after?.backgroundColor);
+});
+
 test("the UI renders before anything runs", async () => {
   const app = await open("./App.tsx");
   expect(app.texts()).toContain("Webpify");
