@@ -1,8 +1,11 @@
-import { mount, signal, Text, View, Scroll, platform, reduceMotion } from "nsh";
-import { Window } from "nsh/desktop";
-import type { JSX } from "nsh/types";
+import { mount, signal, Text, View, Scroll, platform } from "nsh";
 import { Input } from "nsh/base";
+import { Button } from "./ui/button";
+import { Window } from "nsh/desktop";
 import { Icon } from "nsh-icon";
+import { Chip } from "./ui/chip";
+import { Toggle } from "./ui/toggle";
+import { Field, Group } from "./ui/field";
 import {
   Bolt,
   Check,
@@ -20,20 +23,6 @@ import { Convert, Picker, Options, Progress, Scan } from "webpify-native";
 
 
 const mono = platform.os === "windows" ? "Cascadia Mono" : "monospace";
-
-const C = {
-  bg: "#0b0b0c",
-  panel: "#111112",
-  raised: "#17171a",
-  line: "#26262b",
-  text: "#ecedf0",
-  muted: "#85858f",
-  accent: "#5b9cf8",
-  good: "#4ade80",
-  bad: "#f87171",
-};
-
-const finish = { boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)" };
 
 const PRESETS = [
   { quality: 65, label: "Smaller" },
@@ -119,144 +108,54 @@ function App() {
 
   return (
     <Window id="main">
-      <View style={{ flex: 1, backgroundColor: C.bg }}>
-        {}
-        <View
-          desktop={{ windowDrag: true }}
-          style={{
-            height: 44,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 14,
-            borderBottomWidth: 1,
-            borderColor: C.line,
-            backgroundColor: C.panel,
-            ...finish,
-          }}
-        >
-          <Icon icon={Photo} size={15} class="text-[#5b9cf8]" />
-          <Text style={{ fontFamily: mono, fontSize: 13, fontWeight: "600", letterSpacing: -0.3, color: C.text }}>
-            webpify
-          </Text>
-          <View style={{ flex: 1 }} />
-          <If when={progress().total > 0}>
-            <Text style={{ fontFamily: mono, fontSize: 11, color: C.muted, fontVariant: ["tabular-nums"] }}>
-              {`${progress().processed}/${progress().total}`}
-            </Text>
-          </If>
-          <If when={scan().files > 0 && progress().total === 0}>
-            <Text
-              testID="scan-result"
-              style={{ fontFamily: mono, fontSize: 11, color: C.muted, fontVariant: ["tabular-nums"] }}
-            >
-              {`${scan().files} files · ${formatBytes(scan().bytes)}`}
-            </Text>
-          </If>
-        </View>
+      <View class="flex-1 bg-background">
+        <TitleBar progress={progress()} scan={scan()} />
+        <ProgressStrip running={running()} finished={done()} percent={percent(progress())} />
 
-        {}
-        <View style={{ height: 2, backgroundColor: running() ? C.line : "transparent" }}>
-          <If when={running()}>
-            <View
-              style={{
-                height: 2,
-                width: `${percent(progress())}%`,
-                backgroundColor: C.accent,
-              }}
-            />
-          </If>
-          <If when={!running() && done()}>
-            <View style={{ height: 2, width: "100%", backgroundColor: C.good }} />
-          </If>
-        </View>
-
-        <Scroll style={{ flex: 1 }}>
-          <View style={{ padding: 14, gap: 10 }}>
-            <PathRow
-              icon={Folder}
-              label="from"
+        <Scroll class="flex-1">
+          <View class="gap-3 p-4">
+            <PathField
               testID="input-folder"
+              icon={Folder}
               value={settings().input}
-              placeholder="no folder chosen"
+              placeholder="choose a folder of images"
               disabled={running()}
               onPick={(path) => set("input", path)}
             />
-            <PathRow
-              icon={FolderOpen}
-              label="to"
+            <PathField
               testID="output-folder"
+              icon={FolderOpen}
               value={settings().output}
               placeholder={settings().input ? "webp_output" : "next to the source"}
               disabled={running()}
               onPick={(path) => set("output", path)}
             />
 
-            {}
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Text style={{ fontFamily: mono, fontSize: 10, letterSpacing: 0.8, color: C.muted }}>
-                  QUALITY
-                </Text>
-                <View style={{ flex: 1 }} />
-                <Text style={{ fontFamily: mono, fontSize: 11, color: settings().lossless ? C.accent : C.text }}>
-                  {settings().lossless ? "lossless" : String(settings().quality)}
-                </Text>
-              </View>
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                {PRESETS.map((preset) => (
-                  <Chip
-                    label={`${preset.label} ${preset.quality}`}
-                    testID={`quality-${preset.quality}`}
-                    selected={settings().quality === preset.quality && !settings().lossless}
-                    disabled={running() || settings().lossless}
-                    onPress={() => set("quality", preset.quality)}
-                  />
-                ))}
-                <Chip
-                  label="Lossless"
-                  testID="quality-lossless"
-                  selected={settings().lossless}
-                  disabled={running()}
-                  onPress={() => set("lossless", !settings().lossless)}
+            <QualityRow
+              quality={settings().quality}
+              lossless={settings().lossless}
+              disabled={running()}
+              onQuality={(quality) => set("quality", quality)}
+              onLossless={(lossless) => set("lossless", lossless)}
+            />
+
+            <View class="flex-row items-center gap-2">
+              <View class="flex-1">
+                <Button
+                  variant="primary"
+                  testID="start"
+                  label={running() ? "Converting" : "Start"}
+                  busy={running()}
+                  icon={running() ? Bolt : PlayerPlay}
+                  disabled={!settings().input || running()}
+                  onPress={() => void start()}
                 />
               </View>
-            </View>
-
-            {}
-            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-              <View
-                role="button"
-                accessibilityLabel="Start conversion"
-                onPress={() => void start()}
-                onPressDown={() => undefined}
-                disabled={!settings().input || running()}
-                hoverStyle={{ backgroundColor: "#6aa6ff" }}
-                activeStyle={{ backgroundColor: "#4a8ae8" }}
-                style={{
-                  flex: 1,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 7,
-                  height: 34,
-                  borderRadius: 6,
-                  backgroundColor: C.accent,
-                  opacity: !settings().input || running() ? 0.45 : 1,
-                  cursor: !settings().input || running() ? "default" : "pointer",
-                  ...finish,
-                }}
-              >
-                <Icon icon={running() ? Bolt : PlayerPlay} size={14} class="text-white" />
-                <Text style={{ fontFamily: mono, fontSize: 12, fontWeight: "600", color: "#ffffff" }}>
-                  {running() ? "Converting…" : "Start"}
-                </Text>
-              </View>
-
               <If when={running()}>
-                <IconAction
+                <Button
                   icon={X}
-                  label="Stop"
+                  variant="secondary"
+                  accessibilityLabel="Stop"
                   onPress={() => {
                     Convert.cancel();
                     running.set(false);
@@ -264,257 +163,56 @@ function App() {
                   }}
                 />
               </If>
-
-              <IconAction
+              <Button
                 icon={FileAnalytics}
-                label="Count files"
+                variant="secondary"
+                accessibilityLabel="Count files"
                 disabled={!settings().input || running()}
                 onPress={() => void preview()}
               />
             </View>
 
             <If when={progress().error}>
-              <Text style={{ fontFamily: mono, fontSize: 11, color: C.bad }}>{progress().error}</Text>
+              <Text class="text-[11px] text-danger" style={{ fontFamily: mono }}>
+                {progress().error}
+              </Text>
             </If>
             <If when={scan().error}>
-              <Text style={{ fontFamily: mono, fontSize: 11, color: C.bad }}>{scan().error}</Text>
-            </If>
-
-            {}
-            <If when={started() && progress().total > 0}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "flex-end",
-                  gap: 10,
-                  paddingTop: 6,
-                  borderTopWidth: 1,
-                  borderColor: C.line,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: mono,
-                    fontSize: 26,
-                    fontWeight: "500",
-                    color: done() ? C.good : C.text,
-                    fontVariant: ["tabular-nums"],
-                  }}
-                >
-                  {done() ? savedPercent(progress()) : `${percent(progress())}%`}
-                </Text>
-                <View style={{ paddingBottom: 4, gap: 1 }}>
-                  <Text style={{ fontFamily: mono, fontSize: 10, color: C.muted }}>
-                    {done() ? "smaller" : "converted"}
-                  </Text>
-                  <Text style={{ fontFamily: mono, fontSize: 11, color: C.text, fontVariant: ["tabular-nums"] }}>
-                    {`${progress().processed} of ${progress().total}${progress().failed ? ` · ${progress().failed} failed` : ""}`}
-                  </Text>
-                </View>
-                <View style={{ flex: 1 }} />
-                <If when={done()}>
-                  <View style={{ flexDirection: "row", gap: 4, paddingBottom: 2 }}>
-                    {["json", "csv", "html"].map((format) => (
-                      <View
-                        role="button"
-                        onPress={() =>
-                          void Convert.saveReport(settings().output || settings().input, format).then((path) =>
-                            reportPath.set(path),
-                          )
-                        }
-                        hoverStyle={{ backgroundColor: C.raised }}
-                        style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 3, cursor: "pointer" }}
-                      >
-                        <Text style={{ fontFamily: mono, fontSize: 10, color: C.muted }}>
-                          {format.toUpperCase()}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </If>
-              </View>
-            </If>
-
-            <If when={reportPath()}>
-              <Text testID="report-path" style={{ fontFamily: mono, fontSize: 10, color: C.muted }}>
-                {reportPath().replace(/^.*[\\/]/, "…/")}
+              <Text class="text-[11px] text-danger" style={{ fontFamily: mono }}>
+                {scan().error}
               </Text>
             </If>
 
-            {}
-            <If when={started() && progress().log.length > 0}>
-              <View
-                style={{
-                  borderRadius: 6,
-                  borderWidth: 1,
-                  borderColor: C.line,
-                  backgroundColor: C.panel,
-                  overflow: "hidden",
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    paddingHorizontal: 10,
-                    height: 26,
-                    borderBottomWidth: 1,
-                    borderColor: C.line,
-                  }}
-                >
-                  <Text style={{ fontFamily: mono, fontSize: 10, letterSpacing: 0.8, color: C.muted }}>
-                    FILES
-                  </Text>
-                  <View style={{ flex: 1 }} />
-                  <Text style={{ fontFamily: mono, fontSize: 10, color: C.muted }}>saved</Text>
-                </View>
-                <View>
-                  {progress().log.slice(-200).map((line) => (
-                    <LogRow line={line} />
-                  ))}
-                </View>
-              </View>
+            <If when={started() && progress().total > 0}>
+              <Result
+                progress={progress()}
+                finished={done()}
+                onSave={(format) =>
+                  void Convert.saveReport(settings().output || settings().input, format).then((path) =>
+                    reportPath.set(path),
+                  )
+                }
+              />
             </If>
 
-            <View
-              role="button"
-              onPress={() => advanced.update((v) => !v)}
-              hoverStyle={{ backgroundColor: C.raised }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 5,
-                alignSelf: "flex-start",
-                paddingVertical: 4,
-                paddingHorizontal: 4,
-                marginLeft: -4,
-                borderRadius: 3,
-                cursor: "pointer",
-              }}
-            >
-              <Icon icon={advanced() ? ChevronDown : ChevronRight} size={11} class="text-[#85858f]" />
-              <Text style={{ fontFamily: mono, fontSize: 11, color: C.muted }}>Advanced</Text>
-            </View>
+            <If when={reportPath()}>
+              <Text testID="report-path" class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
+                {reportPath()}
+              </Text>
+            </If>
+
+            <If when={started() && progress().log.length > 0}>
+              <LogPanel log={progress().log} />
+            </If>
+
+            <AdvancedButton open={advanced()} onPress={() => advanced.update((v) => !v)} />
 
             <If when={advanced()}>
-              <View style={{ gap: 10, paddingLeft: 4 }}>
-                <Group title="OUTPUT">
-                  <Field label="format">
-                    <Chip
-                      label="WebP"
-                      selected={settings().format === "webp"}
-                      disabled={running()}
-                      onPress={() => set("format", "webp")}
-                    />
-                    <Chip
-                      label="AVIF"
-                      selected={settings().format === "avif"}
-                      disabled={running()}
-                      onPress={() => set("format", "avif")}
-                    />
-                  </Field>
-                  <Toggle
-                    label="overwrite existing"
-                    testID="overwrite"
-                    checked={settings().overwrite}
-                    disabled={running()}
-                    onChange={(v) => set("overwrite", v)}
-                  />
-                  <Toggle
-                    label="keep folder structure"
-                    testID="preserve-structure"
-                    checked={settings().preserveStructure}
-                    disabled={running()}
-                    onChange={(v) => set("preserveStructure", v)}
-                  />
-                  <Toggle
-                    label="re-encode webp sources"
-                    testID="reencode-webp"
-                    checked={settings().reencodeWebp}
-                    disabled={running()}
-                    onChange={(v) => set("reencodeWebp", v)}
-                  />
-                </Group>
-
-                <Group title="WHICH FILES">
-                  <Field label="extensions">
-                    <View style={{ width: 132 }}>
-                      <SmallInput
-                        testID="formats"
-                        value={settings().formats}
-                        placeholder="jpg, png"
-                        disabled={running()}
-                        onChange={(v) => set("formats", v)}
-                      />
-                    </View>
-                  </Field>
-                  <Field label="skip under">
-                    <View style={{ width: 60 }}>
-                      <SmallInput
-                        testID="min-size"
-                        value={String(settings().minSize)}
-                        suffix="KB"
-                        disabled={running()}
-                        onChange={(v) => set("minSize", number(v))}
-                      />
-                    </View>
-                  </Field>
-                  <Field label="skip over">
-                    <View style={{ width: 60 }}>
-                      <SmallInput
-                        testID="max-size"
-                        value={String(settings().maxSize)}
-                        suffix="MB"
-                        disabled={running()}
-                        onChange={(v) => set("maxSize", number(v))}
-                      />
-                    </View>
-                  </Field>
-                </Group>
-
-                <Group title="RUNNING">
-                  <Field label="threads">
-                    <View style={{ width: 60 }}>
-                      <SmallInput
-                        testID="threads"
-                        value={String(settings().threads)}
-                        suffix="0 = all"
-                        disabled={running()}
-                        onChange={(v) => set("threads", number(v))}
-                      />
-                    </View>
-                  </Field>
-                  <Field label="after">
-                    <Chip
-                      label="keep"
-                      selected={settings().replaceInput === "off"}
-                      disabled={running()}
-                      onPress={() => set("replaceInput", "off")}
-                    />
-                    <Chip
-                      label="recycle"
-                      selected={settings().replaceInput === "recycle"}
-                      disabled={running()}
-                      onPress={() => set("replaceInput", "recycle")}
-                    />
-                    <Chip
-                      label="delete"
-                      selected={settings().replaceInput === "delete"}
-                      disabled={running()}
-                      onPress={() => set("replaceInput", "delete")}
-                    />
-                  </Field>
-                  <If when={settings().replaceInput !== "off"}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                      <Icon icon={Trash} size={11} class="text-[#f87171]" />
-                      <Text style={{ fontFamily: mono, fontSize: 10, color: C.bad }}>
-                        source files are removed after a successful conversion
-                      </Text>
-                    </View>
-                  </If>
-                </Group>
-              </View>
+              <Settings
+                settings={settings()}
+                disabled={running()}
+                set={(key, value) => set(key, value)}
+              />
             </If>
           </View>
         </Scroll>
@@ -523,138 +221,309 @@ function App() {
   );
 }
 
-function PathRow(props: {
+/* ---------- the screen's parts, each a composition of ui/* ---------- */
+
+/** The window's one line: the name, then the run's counts. */
+function TitleBar(props: { progress: Progress; scan: Scan }) {
+  return (
+    <View
+      desktop={{ windowDrag: true }}
+      class="flex-row items-center gap-2 border-b border-border bg-card"
+      style={{ height: 40, paddingHorizontal: 12 }}
+    >
+      <Icon icon={Photo} size={14} class="text-primary" />
+      <Text class="text-[13px] font-semibold text-foreground" style={{ fontFamily: mono, letterSpacing: -0.2 }}>
+        webpify
+      </Text>
+      <View class="flex-1" />
+      <If when={props.progress.total > 0}>
+        <Text class="text-[11px] text-muted-foreground" style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}>
+          {`${props.progress.processed}/${props.progress.total}`}
+        </Text>
+      </If>
+      <If when={props.scan.files > 0 && props.progress.total === 0}>
+        <Text
+          testID="scan-result"
+          class="text-[11px] text-muted-foreground"
+          style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}
+        >
+          {`${props.scan.files} files · ${formatBytes(props.scan.bytes)}`}
+        </Text>
+      </If>
+    </View>
+  );
+}
+
+/** Two points tall, always present, so a run never moves the layout. */
+function ProgressStrip(props: { running: boolean; finished: boolean; percent: number }) {
+  return (
+    <View class={props.running ? "bg-muted" : "bg-transparent"} style={{ height: 2 }}>
+      <If when={props.running}>
+        <View class="bg-primary" style={{ height: 2, width: `${props.percent}%` }} />
+      </If>
+      <If when={!props.running && props.finished}>
+        <View class="bg-success" style={{ height: 2, width: "100%" }} />
+      </If>
+    </View>
+  );
+}
+
+/** A folder: the platform's own field inside a pressable frame. */
+function PathField(props: {
+  testID?: string;
   icon: string;
-  label: string;
   value: string;
   placeholder?: string;
   disabled?: boolean;
-  testID?: string;
   onPick: (path: string) => void;
 }) {
   return (
-    <View
-      role="button"
-      accessibilityLabel={props.label}
-      disabled={props.disabled}
-      onPress={() => void Picker.folder().then((path) => path && props.onPick(path))}
-      hoverStyle={{ borderColor: "#3a3a42", backgroundColor: C.raised }}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        height: 34,
-        paddingHorizontal: 9,
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: C.line,
-        backgroundColor: C.panel,
-        opacity: props.disabled ? 0.5 : 1,
-        cursor: props.disabled ? "default" : "pointer",
-      }}
-    >
-      <Icon icon={props.icon} size={13} class="text-[#85858f]" />
-      <View style={{ flex: 1, overflow: "hidden" }}>
-        <ValueInput
+    <View class="flex-row items-center gap-2 border border-border bg-card rounded-(--radius)" style={{ height: 32, paddingHorizontal: 8 }}>
+      <Icon icon={props.icon} size={13} class="text-muted-foreground" />
+      <View class="flex-1" style={{ overflow: "hidden" }}>
+        <Input
           testID={props.testID}
           value={props.value}
           placeholder={props.placeholder}
-          disabled={props.disabled}
-          onChange={(v) => props.onPick(v)}
+          readonly={!!props.disabled}
+          autoCorrect={false}
+          autoCapitalize="none"
+          onChange={({ value }) => props.onPick(value)}
+          class="text-[11px] text-foreground"
+          style={{ fontFamily: mono, height: 20, backgroundColor: "transparent" }}
         />
       </View>
-      <Icon icon={ChevronRight} size={12} class="text-[#4a4a52]" />
+      <Chip
+        label="Browse"
+        selected={false}
+        disabled={props.disabled}
+        onPress={() => void Picker.folder().then((path) => path && props.onPick(path))}
+      />
     </View>
   );
 }
 
-function Chip(props: {
-  label: string;
-  testID?: string;
-  selected: boolean;
+function QualityRow(props: {
+  quality: number;
+  lossless: boolean;
   disabled?: boolean;
-  onPress: () => void;
+  onQuality: (quality: number) => void;
+  onLossless: (lossless: boolean) => void;
 }) {
   return (
-    <View
-      role="button"
-      disabled={props.disabled}
-      onPress={props.onPress}
-      hoverStyle={{ backgroundColor: props.selected ? C.accent : C.raised }}
-      activeStyle={{ backgroundColor: props.selected ? "#4a8ae8" : "#22222a" }}
-      style={{
-        paddingHorizontal: 9,
-        height: 24,
-        justifyContent: "center",
-        borderRadius: 5,
-        borderWidth: 1,
-        borderColor: props.selected ? C.accent : C.line,
-        backgroundColor: props.selected ? C.accent : C.panel,
-        opacity: props.disabled ? 0.4 : 1,
-        cursor: props.disabled ? "default" : "pointer",
-      }}
-    >
+    <View class="flex-row items-center gap-2">
+      <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono, letterSpacing: 0.7 }}>
+        QUALITY
+      </Text>
+      {PRESETS.map((preset) => (
+        <Chip
+          testID={`quality-${preset.quality}`}
+          label={String(preset.quality)}
+          selected={props.quality === preset.quality && !props.lossless}
+          disabled={props.disabled || props.lossless}
+          onPress={() => props.onQuality(preset.quality)}
+        />
+      ))}
+      <Chip
+        testID="quality-lossless"
+        label="Lossless"
+        selected={props.lossless}
+        disabled={props.disabled}
+        onPress={() => props.onLossless(!props.lossless)}
+      />
+    </View>
+  );
+}
+
+/** The run's outcome: the one large figure on the screen. */
+function Result(props: { progress: Progress; finished: boolean; onSave: (format: string) => void }) {
+  return (
+    <View class="flex-row items-end gap-3 border-t border-border" style={{ paddingTop: 8 }}>
       <Text
-        style={{
-          fontFamily: mono,
-          fontSize: 11,
-          fontWeight: props.selected ? "600" : "400",
-          color: props.selected ? "#ffffff" : C.text,
-        }}
+        class={`text-[26px] ${props.finished ? "text-success" : "text-foreground"}`}
+        style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}
       >
-        {props.label}
+        {props.finished ? `${percent(props.progress)}%` : `${percent(props.progress)}%`}
       </Text>
-    </View>
-  );
-}
-
-function Toggle(props: {
-  label: string;
-  testID?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <View
-      testID={props.testID}
-      role="button"
-      accessibilityLabel={props.label}
-      disabled={props.disabled}
-      onPress={() => props.onChange(!props.checked)}
-      hoverStyle={{ backgroundColor: C.raised }}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        height: 26,
-        paddingHorizontal: 6,
-        marginHorizontal: -6,
-        borderRadius: 4,
-        opacity: props.disabled ? 0.45 : 1,
-        cursor: props.disabled ? "default" : "pointer",
-      }}
-    >
-      <Text style={{ fontFamily: mono, fontSize: 11, color: props.checked ? C.text : C.muted, flex: 1 }}>
-        {props.label}
-      </Text>
-      <View
-        style={{
-          width: 26,
-          height: 15,
-          borderRadius: 8,
-          padding: 2,
-          backgroundColor: props.checked ? C.accent : "#2c2c33",
-          flexDirection: "row",
-          justifyContent: props.checked ? "flex-end" : "flex-start",
-        }}
-      >
-        <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: "#ffffff" }} />
+      <View class="gap-0.5" style={{ paddingBottom: 3 }}>
+        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
+          {props.finished ? "converted" : "progress"}
+        </Text>
+        <Text class="text-[11px] text-foreground" style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}>
+          {`${props.progress.processed} of ${props.progress.total}${props.progress.failed ? ` · ${props.progress.failed} failed` : ""}`}
+        </Text>
       </View>
+      <View class="flex-1" />
+      <If when={props.finished}>
+        <View class="flex-row items-center gap-1" style={{ paddingBottom: 2 }}>
+          {["json", "csv", "html"].map((format) => (
+            <Chip label={format.toUpperCase()} selected={false} onPress={() => props.onSave(format)} />
+          ))}
+        </View>
+      </If>
     </View>
   );
 }
 
-function SmallInput(props: {
+/** The file list: hairlines, no card. */
+function LogPanel(props: { log: string[] }) {
+  return (
+    <View class="border border-border bg-card rounded-(--radius)" style={{ overflow: "hidden" }}>
+      <View
+        class="flex-row items-center gap-2 border-b border-border"
+        style={{ height: 22, paddingHorizontal: 8 }}
+      >
+        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono, letterSpacing: 0.7 }}>
+          FILES
+        </Text>
+        <View class="flex-1" />
+        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
+          saved
+        </Text>
+      </View>
+      {props.log.slice(-200).map((line) => (
+        <LogRow line={line} />
+      ))}
+    </View>
+  );
+}
+
+function AdvancedButton(props: { open: boolean; onPress: () => void }) {
+  return (
+    <View style={{ alignSelf: "flex-start" }}>
+      <Button
+        variant="ghost"
+        size="small"
+        label="Advanced"
+        icon={props.open ? ChevronDown : ChevronRight}
+        onPress={props.onPress}
+      />
+    </View>
+  );
+}
+
+/** Every advanced setting, grouped by what it decides. */
+function Settings(props: {
+  settings: Options;
+  disabled?: boolean;
+  set: <K extends keyof Options>(key: K, value: Options[K]) => void;
+}) {
+  const s = () => props.settings;
+  return (
+    <View class="gap-3">
+      <Group title="OUTPUT">
+        <Field label="format">
+          <Chip
+            label="WebP"
+            selected={s().format === "webp"}
+            disabled={props.disabled}
+            onPress={() => props.set("format", "webp")}
+          />
+          <Chip
+            label="AVIF"
+            selected={s().format === "avif"}
+            disabled={props.disabled}
+            onPress={() => props.set("format", "avif")}
+          />
+        </Field>
+        <Toggle
+          testID="overwrite"
+          label="Overwrite existing"
+          checked={s().overwrite}
+          disabled={props.disabled}
+          onChange={(v) => props.set("overwrite", v)}
+        />
+        <Toggle
+          testID="preserve-structure"
+          label="Keep folder structure"
+          checked={s().preserveStructure}
+          disabled={props.disabled}
+          onChange={(v) => props.set("preserveStructure", v)}
+        />
+        <Toggle
+          testID="reencode-webp"
+          label="Re-encode WebP sources"
+          checked={s().reencodeWebp}
+          disabled={props.disabled}
+          onChange={(v) => props.set("reencodeWebp", v)}
+        />
+      </Group>
+
+      <Group title="WHICH FILES">
+        <Field label="Extensions">
+          <NumberBox
+            testID="formats"
+            value={s().formats}
+            placeholder="jpg, png"
+            disabled={props.disabled}
+            onChange={(v) => props.set("formats", v)}
+          />
+        </Field>
+        <Field label="Skip under">
+          <NumberBox
+            testID="min-size"
+            value={String(s().minSize)}
+            suffix="KB"
+            disabled={props.disabled}
+            onChange={(v) => props.set("minSize", number(v))}
+          />
+        </Field>
+        <Field label="Skip over">
+          <NumberBox
+            testID="max-size"
+            value={String(s().maxSize)}
+            suffix="MB"
+            disabled={props.disabled}
+            onChange={(v) => props.set("maxSize", number(v))}
+          />
+        </Field>
+      </Group>
+
+      <Group title="RUNNING">
+        <Field label="Threads">
+          <NumberBox
+            testID="threads"
+            value={String(s().threads)}
+            suffix="0 = all"
+            disabled={props.disabled}
+            onChange={(v) => props.set("threads", number(v))}
+          />
+        </Field>
+        <Field label="After">
+          <Chip
+            label="Keep"
+            selected={s().replaceInput === "off"}
+            disabled={props.disabled}
+            onPress={() => props.set("replaceInput", "off")}
+          />
+          <Chip
+            label="Recycle"
+            selected={s().replaceInput === "recycle"}
+            disabled={props.disabled}
+            onPress={() => props.set("replaceInput", "recycle")}
+          />
+          <Chip
+            label="Delete"
+            selected={s().replaceInput === "delete"}
+            disabled={props.disabled}
+            onPress={() => props.set("replaceInput", "delete")}
+          />
+        </Field>
+        <If when={s().replaceInput !== "off"}>
+          <View class="flex-row items-center gap-1">
+            <Icon icon={Trash} size={11} class="text-danger" />
+            <Text class="text-[10px] text-danger" style={{ fontFamily: mono }}>
+              source files are removed after a successful conversion
+            </Text>
+          </View>
+        </If>
+      </Group>
+    </View>
+  );
+}
+
+/** A narrow numeric field with its unit after it. */
+function NumberBox(props: {
   testID?: string;
   value: string;
   placeholder?: string;
@@ -663,115 +532,43 @@ function SmallInput(props: {
   onChange: (value: string) => void;
 }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1 }}>
-      <View style={{ flex: 1 }}>
-        <ValueInput
+    <View class="flex-row items-center gap-1" style={{ width: props.suffix ? 108 : 160 }}>
+      <View class="flex-1">
+        <Input
           testID={props.testID}
           value={props.value}
           placeholder={props.placeholder}
-          disabled={props.disabled}
-          onChange={props.onChange}
+          readonly={!!props.disabled}
+          autoCorrect={false}
+          autoCapitalize="none"
+          onChange={({ value }) => props.onChange(value)}
+          class="text-[11px] text-foreground"
+          style={{ fontFamily: mono, height: 20 }}
         />
       </View>
       <If when={!!props.suffix}>
-        <Text style={{ fontFamily: mono, fontSize: 10, color: C.muted }}>{props.suffix}</Text>
+        <Text class="text-[10px] text-muted-foreground" style={{ fontFamily: mono }}>
+          {props.suffix}
+        </Text>
       </If>
     </View>
   );
 }
 
-function ValueInput(props: {
-  testID?: string;
-  value: string;
-  placeholder?: string;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Input
-      testID={props.testID}
-      value={props.value}
-      placeholder={props.placeholder}
-      readonly={!!props.disabled}
-      autoCorrect={false}
-      autoCapitalize="none"
-      onChange={({ value }) => props.onChange(value)}
-      style={{
-        fontFamily: mono,
-        fontSize: 11,
-        color: C.text,
-        height: 20,
-        backgroundColor: "transparent",
-        opacity: props.disabled ? 0.5 : 1,
-      }}
-    />
-  );
-}
-
-function IconAction(props: { icon: string; label: string; disabled?: boolean; onPress: () => void }) {
-  return (
-    <View
-      role="button"
-      accessibilityLabel={props.label}
-      disabled={props.disabled}
-      onPress={props.onPress}
-      hoverStyle={{ backgroundColor: C.raised, borderColor: "#3a3a42" }}
-      style={{
-        width: 34,
-        height: 34,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: C.line,
-        backgroundColor: C.panel,
-        opacity: props.disabled ? 0.4 : 1,
-        cursor: props.disabled ? "default" : "pointer",
-      }}
-    >
-      <Icon icon={props.icon} size={14} class="text-[#ecedf0]" />
-    </View>
-  );
-}
-
-function Group(props: { title: string; children: JSX.Element }) {
-  return (
-    <View style={{ gap: 3 }}>
-      <Text style={{ fontFamily: mono, fontSize: 10, letterSpacing: 0.8, color: C.muted, paddingBottom: 1 }}>
-        {props.title}
-      </Text>
-      {props.children}
-    </View>
-  );
-}
-
-function Field(props: { label: string; children: JSX.Element }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 26 }}>
-      <Text style={{ fontFamily: mono, fontSize: 11, color: C.muted, width: 88 }}>{props.label}</Text>
-      <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 4 }}>{props.children}</View>
-    </View>
-  );
-}
-
+/** One log line: the path dim, the figure in the success colour. */
 function LogRow(props: { line: string }) {
+  // `path: saved 59%` — the core's own wording; split it for the two columns.
   const at = props.line.lastIndexOf(": saved ");
   const path = at >= 0 ? props.line.slice(0, at) : props.line;
   const tail = at >= 0 ? props.line.slice(at + 2) : "";
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        paddingHorizontal: 10,
-        height: 20,
-        borderTopWidth: 1,
-        borderColor: "#1a1a1e",
-      }}
-    >
-      <Text style={{ fontFamily: mono, fontSize: 10, color: C.muted, flex: 1 }}>{shortPath(path)}</Text>
-      <Text style={{ fontFamily: mono, fontSize: 10, color: C.good, fontVariant: ["tabular-nums"] }}>{tail}</Text>
+    <View class="flex-row items-center gap-2 border-t border-border" style={{ height: 20, paddingHorizontal: 8 }}>
+      <Text class="text-[10px] text-muted-foreground flex-1" style={{ fontFamily: mono }}>
+        {shortPath(path)}
+      </Text>
+      <Text class="text-[10px] text-success" style={{ fontFamily: mono, fontVariant: ["tabular-nums"] }}>
+        {tail}
+      </Text>
     </View>
   );
 }

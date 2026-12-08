@@ -13,7 +13,7 @@ async function waitForSummary(app: { texts(): string[] }): Promise<string> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     const text = app.texts().join("\n");
-    if (text.includes("smaller")) return text;
+    if (text.includes("converted") && text.includes(" of ")) return text;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`no result; on screen:\n${app.texts().join("\n")}`);
@@ -61,7 +61,7 @@ test("a running conversion disables Start", async () => {
   await app.type("id:output-folder", outputDir());
   await app.press("text:Start");
 
-  await app.waitFor("text:Converting…");
+  await app.waitFor("text:Converting");
   await waitForSummary(app);
 });
 
@@ -82,7 +82,7 @@ test("muted labels keep enough contrast to read", async () => {
   // #737373 on the light background: the old 0.6 opacity dropped it to ~#8e8e8e
   // and the labels vanished. Theme tokens carry their own contrast.
   const label = app.spanStyle("text:QUALITY");
-  expect(label.color).toBe("#85858fff");
+  expect(label.color).toBe("#696969ff");
 });
 
 test("an existing output is only skipped while Overwrite is off", async () => {
@@ -97,8 +97,8 @@ test("an existing output is only skipped while Overwrite is off", async () => {
   await second.type("id:input-folder", FIXTURE);
   await second.type("id:output-folder", out);
   await second.press("text:Advanced");
-  await second.waitFor("label:overwrite existing");
-  await second.press("label:overwrite existing");
+  await second.waitFor("label:Overwrite existing");
+  await second.press("label:Overwrite existing");
   await second.press("text:Start");
 
   const text = await waitForSummary(second);
@@ -129,7 +129,7 @@ test("counting files leaves the folder alone", async () => {
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   expect(app.texts().join("\n")).toMatch(/3 files/);
   // Nothing was written: a count is not a run.
-  expect(app.texts().join("\n")).not.toContain("smaller");
+  expect(app.texts().join("\n")).not.toContain(" of ");
 });
 
 test("saves a report of the run it just finished", async () => {
@@ -158,17 +158,17 @@ test("every control in the settings panel lays out at a usable size", async () =
   // touched at all. The controls here are drawn from View and Text instead.
   const app = await open("./App.tsx");
   await app.press("text:Advanced");
-  await app.waitFor("label:overwrite existing");
+  await app.waitFor("label:Overwrite existing");
 
   for (const label of [
     "WebP",
     "AVIF",
-    "overwrite existing",
-    "keep folder structure",
-    "re-encode webp sources",
-    "keep",
-    "recycle",
-    "delete",
+    "Overwrite existing",
+    "Keep folder structure",
+    "Re-encode WebP sources",
+    "Keep",
+    "Recycle",
+    "Delete",
   ]) {
     const layout = app.layout(`text:${label}`);
     expect(layout).not.toBeNull();
