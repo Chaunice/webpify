@@ -16,7 +16,15 @@ use crate::{
     stats::ConversionStats,
 };
 
-/// Core conversion engine that orchestrates the image conversion process
+/// What happened to one file. A skipped file is not a conversion, so it must
+enum Outcome {
+    Skipped,
+    Converted {
+        original_size: u64,
+        compressed_size: u64,
+    },
+}
+
 pub struct WebpifyCore {
     options: ConversionOptions,
     stats: ConversionStats,
@@ -141,13 +149,14 @@ impl WebpifyCore {
             let result = self.process_single_file(&converter, input_path, output_dir);
 
             match result {
-                Ok((original_size, compressed_size)) => {
+                Ok(Outcome::Skipped) => {}
+                Ok(Outcome::Converted {
+                    original_size,
+                    compressed_size,
+                }) => {
                     self.stats.record_success(original_size, compressed_size);
 
-                    // (0, 0) is the skip sentinel — not a conversion success
-                    if original_size > 0
-                        && let Some(reporter) = &progress_reporter
-                    {
+                    if let Some(reporter) = &progress_reporter {
                         reporter.report_success(
                             &input_path.display().to_string(),
                             original_size,
@@ -199,13 +208,12 @@ impl WebpifyCore {
         converter: &ImageConverter,
         input_path: &Path,
         output_dir: &Path,
-    ) -> Result<(u64, u64)> {
+    ) -> Result<Outcome> {
         let output_path = self.calculate_output_path(input_path, output_dir)?;
 
-        // Check if output file already exists
         if output_path.exists() && !self.options.overwrite {
             self.stats.record_skip();
-            return Ok((0, 0)); // Skip without error
+            return Ok(Outcome::Skipped);
         }
 
         // Create output directory if needed — once per directory, not per
@@ -228,7 +236,12 @@ impl WebpifyCore {
         }
 
         // Perform conversion
-        converter.convert_to_webp(input_path, &output_path)
+        let (original_size, compressed_size) =
+            converter.convert_to_webp(input_path, &output_path)?;
+        Ok(Outcome::Converted {
+            original_size,
+            compressed_size,
+        })
     }
 
     /// Calculate the output path for a given input file
@@ -274,5 +287,142 @@ impl WebpifyCore {
     /// Get current conversion statistics
     pub fn get_stats(&self) -> &ConversionStats {
         &self.stats
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ConversionOptions;
+    use image::RgbImage;
+
+    fn options_for(input: &Path, output: &Path) -> ConversionOptions {
+        ConversionOptions {
+            input_dir: input.to_path_buf(),
+            output_dir: Some(output.to_path_buf()),
+            quality: 80,
+            mode: crate::CompressionMode::Lossy,
+            // one thread keeps the report counters deterministic
+            threads: Some(1),
+            min_size: 0,
+            ..ConversionOptions::default()
+        }
+    }
+
+    /// Write `count` PNGs into `dir` and return their total byte size.
+    fn write_images(dir: &Path, count: usize) -> u64 {
+        let mut total = 0;
+        for i in 0..count {
+            let path = dir.join(format!("img{i}.png"));
+            RgbImage::from_fn(64, 64, |x, y| {
+                image::Rgb([(x + i as u32) as u8, y as u8, (i * 20) as u8])
+            })
+            .save(&path)
+            .unwrap();
+            total += std::fs::metadata(&path).unwrap().len();
+        }
+        total
+    }
+
+    #[test]
+    fn run_converts_every_file_and_fills_the_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in");
+        let output = dir.path().join("out");
+        std::fs::create_dir_all(&input).unwrap();
+        let input_bytes = write_images(&input, 3);
+
+        let mut core = WebpifyCore::new(options_for(&input, &output));
+        let report = core.run().unwrap();
+
+        assert_eq!(report.total_files, 3);
+        assert_eq!(report.processed_files, 3);
+        assert_eq!(report.skipped_files, 0);
+        assert_eq!(report.failed_files, 0);
+        assert_eq!(report.original_size, input_bytes);
+        assert!(report.compressed_size > 0);
+        assert!(report.errors.is_empty());
+    }
+
+    #[test]
+    fn skipped_files_are_not_counted_as_processed() {
+        // Regression: process_single_file returned Ok((0, 0)) for an existing
+        // output and the caller unconditionally recorded a success, so the
+        // processed counter always equalled the total file count.
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in");
+        let output = dir.path().join("out");
+        std::fs::create_dir_all(&input).unwrap();
+        write_images(&input, 3);
+
+        let mut first = WebpifyCore::new(options_for(&input, &output));
+        assert_eq!(first.run().unwrap().processed_files, 3);
+
+        let mut second = WebpifyCore::new(options_for(&input, &output));
+        let report = second.run().unwrap();
+
+        assert_eq!(report.total_files, 3);
+        assert_eq!(report.skipped_files, 3);
+        assert_eq!(
+            report.processed_files, 0,
+            "a skipped file is not a conversion"
+        );
+        assert_eq!(report.compressed_size, 0);
+    }
+
+    #[test]
+    fn overwrite_reconverts_what_it_would_otherwise_skip() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in");
+        let output = dir.path().join("out");
+        std::fs::create_dir_all(&input).unwrap();
+        write_images(&input, 2);
+
+        let mut first = WebpifyCore::new(options_for(&input, &output));
+        assert_eq!(first.run().unwrap().processed_files, 2);
+
+        let mut opts = options_for(&input, &output);
+        opts.overwrite = true;
+        let mut second = WebpifyCore::new(opts);
+        let report = second.run().unwrap();
+
+        assert_eq!(report.skipped_files, 0);
+        assert_eq!(report.processed_files, 2);
+    }
+
+    #[test]
+    fn dry_run_reports_files_but_no_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in");
+        let output = dir.path().join("out");
+        std::fs::create_dir_all(&input).unwrap();
+        write_images(&input, 2);
+
+        let mut opts = options_for(&input, &output);
+        opts.dry_run = true;
+        let mut core = WebpifyCore::new(opts);
+        let report = core.run().unwrap();
+
+        assert_eq!(report.total_files, 2);
+        assert_eq!(report.processed_files, 2);
+        assert_eq!(report.original_size, 0, "dry runs must not report sizes");
+        assert_eq!(report.compressed_size, 0);
+        assert_eq!(report.compression_ratio, 0.0);
+        assert_eq!(output.read_dir().unwrap().count(), 0, "nothing written");
+    }
+
+    #[test]
+    fn empty_input_dir_returns_a_clean_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in");
+        let output = dir.path().join("out");
+        std::fs::create_dir_all(&input).unwrap();
+
+        let mut core = WebpifyCore::new(options_for(&input, &output));
+        let report = core.run().unwrap();
+
+        assert_eq!(report.total_files, 0);
+        assert_eq!(report.processed_files, 0);
+        assert!(report.errors.is_empty());
     }
 }

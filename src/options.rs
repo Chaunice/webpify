@@ -388,7 +388,7 @@ threads = 8
     fn no_config_means_defaults() {
         let (options, cli) = assemble(base("/in")).unwrap();
         assert_eq!(options.quality, 80);
-        assert_eq!(options.mode, CompressionMode::Lossless);
+        assert_eq!(options.mode, CompressionMode::Lossy);
         assert_eq!(options.threads, None);
         assert_eq!(options.replace_input, ReplaceInputMode::Off);
         assert_eq!(options.formats.len(), 15);

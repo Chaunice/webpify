@@ -7,18 +7,19 @@ formatting, and report generation.
 ## Features
 
 - Parallel conversion with configurable thread count (defaults to all cores)
-- Lossy, lossless, and auto compression modes (auto picks per image based on
-  content analysis)
+- Lossy (default), lossless, and auto compression modes (`auto` never produces
+  a file larger than its input)
 - WebP or AVIF output
 - Recursive directory scanning with optional structure preservation
 - Input filtering by format, minimum and maximum file size
-- Dry-run mode to preview what would be converted
+- Dry-run mode to list what would be converted, without writing anything
 - Optional JSON/CSV/HTML reports
 - TOML configuration files and reusable profiles
 - Recycle-bin or permanent deletion of source files after conversion
 
 Supported input formats: JPEG, PNG, GIF, BMP, TIFF, WebP, ICO, TGA, PNM,
-QOI, HDR, DDS, EXR, Farbfeld.
+QOI, HDR, DDS, EXR, Farbfeld. High-dynamic-range and 16-bit inputs are reduced
+to 8 bits when encoded, because WebP has no HDR encoding; a warning says so.
 
 ## Installation
 
@@ -45,8 +46,8 @@ webpify -i ./photos -o ./webp_output
 # Lossy compression at quality 90
 webpify -i ./photos -q 90 -m lossy
 
-# AVIF output (lossy or auto mode only)
-webpify -i ./photos --output-format avif
+# AVIF output requires an explicit lossy mode: -m lossy or -m auto
+webpify -i ./photos --output-format avif -m lossy
 
 # 4 threads, skip files smaller than 10 KB
 webpify -i ./photos -t 4 --min-size 10
@@ -68,7 +69,7 @@ Options:
   -o, --output <DIR>                   Output directory (default: <input>/webp_output)
   -q, --quality <QUALITY>              Compression quality (0-100, default: 80)
   -t, --threads <NUM>                  Parallel threads (default: CPU core count)
-  -m, --mode <MODE>                    Compression mode: lossless, lossy, auto
+  -m, --mode <MODE>                    Compression mode: lossy (default), lossless, auto
       --formats <FORMATS>              Comma-separated input formats (default: all supported)
       --overwrite                      Overwrite existing output files
       --preserve-structure             Preserve directory structure in output
@@ -111,7 +112,7 @@ dry_run = false
 
 [compression]
 quality = 85
-mode = "auto"           # lossless, lossy, auto
+mode = "auto"           # lossy (default), lossless, auto
 
 [filtering]
 formats = ["jpg", "png", "webp"]

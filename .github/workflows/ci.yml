@@ -22,4 +22,4 @@ jobs:
       - if: runner.os == 'Linux'
         run: cargo fmt --check
       - if: runner.os == 'Linux'
-        run: cargo clippy --locked --all-features --all-targets
+        run: cargo clippy --locked --all-features --all-targets -- -D warnings

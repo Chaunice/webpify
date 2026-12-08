@@ -1,44 +1,14 @@
 use anyhow::{Context, Result};
 use image::{DynamicImage, GenericImageView};
 use std::path::Path;
-use webp::Encoder;
+use webp::{Encoder, WebPConfig};
 
 use crate::{CompressionMode, OutputFormat};
-
-/// Estimate the compressed size for a given original size, mode, quality and
-/// output format. The single estimator shared by dry-run reporting and the
-/// GUI preview.
-pub fn estimate_output_size(
-    original_size: u64,
-    mode: &CompressionMode,
-    quality: u8,
-    output_format: &OutputFormat,
-) -> u64 {
-    let factor = match mode {
-        CompressionMode::Lossless => 0.7, // Lossless typically saves 20-30%
-        CompressionMode::Lossy => match quality {
-            90..=100 => 0.6,
-            70..=89 => 0.4,
-            50..=69 => 0.3,
-            _ => 0.2,
-        },
-        CompressionMode::Auto => 0.5, // Conservative estimate for auto mode
-    };
-    // AVIF typically lands 30-50% below WebP at the same quality
-    let factor = if output_format == &OutputFormat::Avif {
-        factor * 0.6
-    } else {
-        factor
-    };
-    (original_size as f64 * factor) as u64
-}
 
 pub struct ImageConverter {
     quality: f32,
     mode: CompressionMode,
     output_format: OutputFormat,
-    // Ultra-fast mode for maximum performance
-    ultra_fast: bool,
     // Dry run mode - preview without actual conversion
     dry_run: bool,
 }
@@ -54,7 +24,6 @@ impl ImageConverter {
             quality: quality as f32,
             mode: mode.clone(),
             output_format: output_format.clone(),
-            ultra_fast: true,
             dry_run,
         }
     }
@@ -62,104 +31,78 @@ impl ImageConverter {
     pub fn convert_to_webp(&self, input_path: &Path, output_path: &Path) -> Result<(u64, u64)> {
         let original_size = std::fs::metadata(input_path)?.len();
 
-        // Dry run mode: only analyze without converting
         if self.dry_run {
             self.analyze_conversion(input_path, output_path)?;
-            return Ok((
-                original_size,
-                estimate_output_size(
-                    original_size,
-                    &self.mode,
-                    self.quality as u8,
-                    &self.output_format,
-                ),
-            ));
+            return Ok((0, 0));
         }
 
-        // Performance: Read image with optimized buffer size
         let img = image::open(input_path)
             .with_context(|| format!("Failed to read image: {}", input_path.display()))?;
-
-        // Validate and potentially resize image to fit WebP constraints
-        let processed_img = match self.validate_and_resize_image(&img)? {
+        let img = match self.validate_and_resize_image(&img)? {
             Some(resized) => resized,
-            None => img, // Use original image without cloning
+            None => img,
         };
 
-        // Choose conversion strategy based on mode
         match self.mode {
-            CompressionMode::Lossless | CompressionMode::Lossy => {
-                self.encode_output(&processed_img, output_path, &self.mode)
-            }
+            CompressionMode::Lossless => self.encode_output(&img, output_path, true)?,
+            CompressionMode::Lossy => self.encode_output(&img, output_path, false)?,
             CompressionMode::Auto => {
-                self.convert_auto_fast(&processed_img, output_path, input_path)
+                self.encode_auto(&img, output_path, input_path, original_size)?
             }
-        }?;
+        }
 
         let compressed_size = std::fs::metadata(output_path)?.len();
         Ok((original_size, compressed_size))
     }
 
-    /// Analyze conversion without actually performing it (dry run mode)
     fn analyze_conversion(&self, input_path: &Path, output_path: &Path) -> Result<()> {
-        // Read image to analyze but don't convert
         let img = image::open(input_path)
             .with_context(|| format!("Failed to read image: {}", input_path.display()))?;
 
         let (width, height) = img.dimensions();
-        let compression_mode = if matches!(self.mode, CompressionMode::Auto) {
-            if self.should_use_lossless_fast(&img, input_path) {
-                "lossless"
-            } else {
-                "lossy"
-            }
-        } else {
-            match self.mode {
-                CompressionMode::Lossless => "lossless",
-                CompressionMode::Lossy => "lossy",
-                CompressionMode::Auto => unreachable!(),
-            }
-        };
-
         log::info!(
-            "[DRY RUN] {} -> {} ({}x{}, mode: {}, quality: {})",
+            "[DRY RUN] {} -> {} ({}x{}, mode: {:?}, quality: {})",
             input_path.display(),
             output_path.display(),
             width,
             height,
-            compression_mode,
+            self.mode,
             self.quality
         );
 
         Ok(())
     }
 
-    fn encode_output(
+    fn encode_auto(
         &self,
         img: &DynamicImage,
         output_path: &Path,
-        mode: &CompressionMode,
+        input_path: &Path,
+        original_size: u64,
     ) -> Result<()> {
+        let already_lossy = matches!(
+            input_path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| ext.to_lowercase())
+                .as_deref(),
+            Some("jpg" | "jpeg")
+        );
+        if already_lossy || matches!(self.output_format, OutputFormat::Avif) {
+            return self.encode_output(img, output_path, false);
+        }
+
+        self.encode_output(img, output_path, true)?;
+        if std::fs::metadata(output_path)?.len() >= original_size {
+            self.encode_output(img, output_path, false)?;
+        }
+        Ok(())
+    }
+
+    fn encode_output(&self, img: &DynamicImage, output_path: &Path, lossless: bool) -> Result<()> {
         match self.output_format {
-            OutputFormat::Webp => {
-                let encoder = Encoder::from_image(img)
-                    .map_err(|e| anyhow::anyhow!("Failed to create encoder: {}", e))?;
-                let quality = if self.ultra_fast && self.quality > 85.0 {
-                    85.0
-                } else {
-                    self.quality
-                };
-                let webp_data = match mode {
-                    CompressionMode::Lossless => encoder.encode_lossless(),
-                    CompressionMode::Lossy | CompressionMode::Auto => encoder.encode(quality),
-                };
-                std::fs::write(output_path, &*webp_data)
-                    .with_context(|| format!("Failed to save file: {}", output_path.display()))?;
-                Ok(())
-            }
+            OutputFormat::Webp => self.encode_webp(img, output_path, lossless),
             OutputFormat::Avif => {
-                // ponytail: speed 6 chosen as batch-tool compromise; expose a
-                // --avif-speed flag if encoding speed ever matters to users
                 const AVIF_ENCODE_SPEED: u8 = 6;
                 let file = std::fs::File::create(output_path)
                     .with_context(|| format!("Failed to create file: {}", output_path.display()))?;
@@ -174,105 +117,49 @@ impl ImageConverter {
         }
     }
 
-    fn convert_auto_fast(
-        &self,
-        img: &DynamicImage,
-        output_path: &Path,
-        input_path: &Path,
-    ) -> Result<()> {
-        // Smart strategy selection: automatically choose compression mode based on image characteristics
-        let should_use_lossless = self.should_use_lossless_fast(img, input_path);
-
-        let mode = if should_use_lossless {
-            CompressionMode::Lossless
-        } else {
-            CompressionMode::Lossy
-        };
-        self.encode_output(img, output_path, &mode)
-    }
-
-    fn should_use_lossless_fast(&self, img: &DynamicImage, input_path: &Path) -> bool {
-        // Enhanced decision algorithm with content analysis
-        let extension = input_path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(|ext| ext.to_lowercase())
-            .unwrap_or_default();
-
-        // Quick decision based on file extension
-        match extension.as_str() {
-            "png" | "gif" => true, // Likely have transparency or few colors
-            "jpg" | "jpeg" => {
-                // For JPEG, analyze image characteristics
-                let (width, height) = img.dimensions();
-                let total_pixels = width as u64 * height as u64;
-
-                // Use lossless for small JPEG images (likely screenshots/graphics)
-                if total_pixels < 50000 {
-                    return true;
+    fn encode_webp(&self, img: &DynamicImage, output_path: &Path, lossless: bool) -> Result<()> {
+        let converted;
+        let img = match img {
+            DynamicImage::ImageRgb8(_) | DynamicImage::ImageRgba8(_) => img,
+            other => {
+                if matches!(
+                    other,
+                    DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_)
+                ) {
+                    log::warn!(
+                        "{}: high-dynamic-range input is reduced to 8 bits; WebP has no HDR encoding",
+                        output_path.display()
+                    );
                 }
-
-                // Analyze color complexity for larger images
-                self.analyze_color_complexity(img)
-            }
-            _ => {
-                // For other formats, use comprehensive analysis
-                let (width, height) = img.dimensions();
-                let total_pixels = width as u64 * height as u64;
-
-                if total_pixels < 50000 {
-                    true // Small images use lossless
+                converted = if other.color().has_alpha() {
+                    DynamicImage::ImageRgba8(other.to_rgba8())
                 } else {
-                    self.analyze_color_complexity(img)
-                }
+                    DynamicImage::ImageRgb8(other.to_rgb8())
+                };
+                &converted
             }
-        }
+        };
+
+        let encoder = Encoder::from_image(img)
+            .map_err(|e| anyhow::anyhow!("Failed to create encoder: {}", e))?;
+
+        let mut config = WebPConfig::new()
+            .map_err(|_| anyhow::anyhow!("Failed to initialise the WebP config"))?;
+        config.lossless = if lossless { 1 } else { 0 };
+        config.alpha_compression = if lossless { 0 } else { 1 };
+        config.quality = self.quality;
+
+        let webp_data = encoder
+            .encode_advanced(&config)
+            .map_err(|e| anyhow::anyhow!("Failed to encode WebP: {:?}", e))?;
+        std::fs::write(output_path, &*webp_data)
+            .with_context(|| format!("Failed to save file: {}", output_path.display()))?;
+        Ok(())
     }
 
-    /// Analyze color complexity to determine optimal compression mode
-    fn analyze_color_complexity(&self, img: &DynamicImage) -> bool {
-        // Sample pixels to estimate color complexity
-        let (width, height) = img.dimensions();
-        let sample_size = 100.min(width * height / 4); // Sample up to 100 pixels
-        let step_x = (width / 10).max(1);
-        let step_y = (height / 10).max(1);
-
-        let mut unique_colors = std::collections::HashSet::new();
-        let mut has_transparency = false;
-
-        // Sample pixels across the image
-        for y in (0..height).step_by(step_y as usize) {
-            for x in (0..width).step_by(step_x as usize) {
-                if unique_colors.len() > sample_size as usize {
-                    break;
-                }
-
-                let pixel = img.get_pixel(x, y);
-                let rgba = pixel.0;
-
-                // Check for transparency
-                if rgba.len() > 3 && rgba[3] < 255 {
-                    has_transparency = true;
-                }
-
-                // Store RGB values (ignore alpha for color counting)
-                unique_colors.insert((rgba[0], rgba[1], rgba[2]));
-            }
-        }
-
-        // Decision logic:
-        // - Use lossless if transparency detected
-        // - Use lossless if low color count (graphics/logos)
-        // - Use lossy for photographic content (high color count)
-        has_transparency || unique_colors.len() < 64
-    }
-
-    /// Validate and potentially resize image to fit WebP constraints
-    /// Returns None if no resizing is needed, Some(resized_image) if resizing was performed
     fn validate_and_resize_image(&self, img: &DynamicImage) -> Result<Option<DynamicImage>> {
         let (width, height) = img.dimensions();
 
-        // WebP maximum dimensions are 16383x16383
         const MAX_WEBP_DIMENSION: u32 = 16383;
 
         if width == 0 || height == 0 {
@@ -284,11 +171,9 @@ impl ImageConverter {
         }
 
         if width <= MAX_WEBP_DIMENSION && height <= MAX_WEBP_DIMENSION {
-            // Image is within limits, no cloning needed
             return Ok(None);
         }
 
-        // Image is too large, resize it to fit within WebP limits
         let scale_factor = (MAX_WEBP_DIMENSION as f64 / width.max(height) as f64).min(1.0);
         let new_width = (width as f64 * scale_factor) as u32;
         let new_height = (height as f64 * scale_factor) as u32;
@@ -308,37 +193,22 @@ impl ImageConverter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::{RgbImage, RgbaImage};
 
-    #[test]
-    fn estimate_never_exceeds_original() {
-        for mode in [
-            CompressionMode::Lossless,
-            CompressionMode::Lossy,
-            CompressionMode::Auto,
-        ] {
-            for format in [OutputFormat::Webp, OutputFormat::Avif] {
-                for quality in [0, 50, 80, 95] {
-                    let estimate = estimate_output_size(1000, &mode, quality, &format);
-                    assert!(
-                        estimate <= 1000,
-                        "{mode:?}/{format:?} q{quality}: {estimate}"
-                    );
-                }
-            }
-        }
+    fn converter(mode: CompressionMode, dry_run: bool) -> ImageConverter {
+        ImageConverter::new_with_dry_run(80, &mode, &OutputFormat::Webp, dry_run)
     }
 
-    #[test]
-    fn avif_estimate_is_below_webp_estimate() {
-        let webp = estimate_output_size(1000, &CompressionMode::Lossy, 80, &OutputFormat::Webp);
-        let avif = estimate_output_size(1000, &CompressionMode::Lossy, 80, &OutputFormat::Avif);
-        assert!(avif < webp);
+    fn write_test_image(dir: &Path, name: &str) -> (std::path::PathBuf, u64) {
+        let path = dir.join(name);
+        RgbImage::from_pixel(64, 64, image::Rgb([200, 100, 50]))
+            .save(&path)
+            .unwrap();
+        (path.clone(), std::fs::metadata(&path).unwrap().len())
     }
 
     #[test]
     fn encodes_real_avif_file() {
-        use image::RgbImage;
-
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("in.png");
         let output = dir.path().join("out.avif");
@@ -361,5 +231,175 @@ mod tests {
             &bytes[8..12] == b"avif" || &bytes[8..12] == b"avis",
             "avif brand missing"
         );
+    }
+
+    #[test]
+    fn quality_above_eighty_five_is_not_clamped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("detail.png");
+        RgbImage::from_fn(128, 128, |x, y| {
+            let n = (x * 31 + y * 17) % 97;
+            image::Rgb([(n * 2) as u8, (n * 3 % 256) as u8, (n * 5 % 256) as u8])
+        })
+        .save(&path)
+        .unwrap();
+
+        let sizes: Vec<u64> = [85u8, 90, 100]
+            .into_iter()
+            .map(|quality| {
+                let out = dir.path().join(format!("q{quality}.webp"));
+                ImageConverter::new_with_dry_run(
+                    quality,
+                    &CompressionMode::Lossy,
+                    &OutputFormat::Webp,
+                    false,
+                )
+                .convert_to_webp(&path, &out)
+                .unwrap();
+                std::fs::metadata(&out).unwrap().len()
+            })
+            .collect();
+
+        assert!(
+            sizes[0] < sizes[2],
+            "q100 must encode differently from q85, got sizes {sizes:?}"
+        );
+    }
+
+    #[test]
+    fn lossless_quality_controls_effort() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("noise.png");
+        let mut noise = RgbImage::new(96, 96);
+        for (x, y, px) in noise.enumerate_pixels_mut() {
+            *px = image::Rgb([(x * 7 % 251) as u8, (y * 13 % 241) as u8, 90]);
+        }
+        noise.save(&path).unwrap();
+
+        let sizes: Vec<u64> = [0u8, 100]
+            .into_iter()
+            .map(|quality| {
+                let out = dir.path().join(format!("l{quality}.webp"));
+                ImageConverter::new_with_dry_run(
+                    quality,
+                    &CompressionMode::Lossless,
+                    &OutputFormat::Webp,
+                    false,
+                )
+                .convert_to_webp(&path, &out)
+                .unwrap();
+                std::fs::metadata(&out).unwrap().len()
+            })
+            .collect();
+
+        assert!(
+            sizes[1] < sizes[0],
+            "higher lossless -q must mean more effort and smaller files, got {sizes:?}"
+        );
+    }
+
+    #[test]
+    fn auto_never_inflates_a_png() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shot.png");
+        RgbImage::from_pixel(200, 200, image::Rgb([12, 34, 56]))
+            .save(&path)
+            .unwrap();
+        let input_size = std::fs::metadata(&path).unwrap().len();
+
+        let out = dir.path().join("shot.webp");
+        converter(CompressionMode::Auto, false)
+            .convert_to_webp(&path, &out)
+            .unwrap();
+
+        let output_size = std::fs::metadata(&out).unwrap().len();
+        assert!(
+            output_size <= input_size,
+            "auto output {output_size} must not exceed input {input_size}"
+        );
+    }
+
+    #[test]
+    fn auto_never_inflates_a_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.jpg");
+        RgbImage::from_fn(160, 160, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+        })
+        .save(&path)
+        .unwrap();
+        let input_size = std::fs::metadata(&path).unwrap().len();
+
+        let out = dir.path().join("photo.webp");
+        converter(CompressionMode::Auto, false)
+            .convert_to_webp(&path, &out)
+            .unwrap();
+
+        let output_size = std::fs::metadata(&out).unwrap().len();
+        assert!(
+            output_size <= input_size,
+            "auto output {output_size} must not exceed input {input_size}"
+        );
+    }
+
+    #[test]
+    fn converts_pixel_formats_the_webp_crate_rejects() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let gray = dir.path().join("gray.png");
+        image::GrayImage::from_pixel(32, 32, image::Luma([128]))
+            .save(&gray)
+            .unwrap();
+
+        let alpha = dir.path().join("alpha.png");
+        RgbaImage::from_pixel(32, 32, image::Rgba([10, 20, 30, 128]))
+            .save(&alpha)
+            .unwrap();
+
+        let deep = dir.path().join("deep.png");
+        image::ImageBuffer::<image::Rgb<u16>, Vec<u16>>::from_pixel(
+            32,
+            32,
+            image::Rgb([1000, 2000, 3000]),
+        )
+        .save(&deep)
+        .unwrap();
+
+        for (path, name) in [(gray, "gray"), (alpha, "alpha"), (deep, "deep")] {
+            let out = dir.path().join(format!("{name}.webp"));
+            converter(CompressionMode::Lossy, false)
+                .convert_to_webp(&path, &out)
+                .unwrap_or_else(|e| panic!("{name} failed: {e:#}"));
+            assert!(std::fs::metadata(&out).unwrap().len() > 0);
+        }
+    }
+
+    #[test]
+    fn dry_run_reports_no_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (input, original_size) = write_test_image(dir.path(), "in.png");
+        assert!(original_size > 0);
+
+        let out = dir.path().join("out.webp");
+        let (reported_original, reported_compressed) = converter(CompressionMode::Lossy, true)
+            .convert_to_webp(&input, &out)
+            .unwrap();
+
+        assert_eq!((reported_original, reported_compressed), (0, 0));
+        assert!(!out.exists(), "dry run must not write output");
+    }
+
+    #[test]
+    fn convert_to_webp_returns_both_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (input, original_size) = write_test_image(dir.path(), "in.png");
+
+        let out = dir.path().join("out.webp");
+        let (reported_original, reported_compressed) = converter(CompressionMode::Lossy, false)
+            .convert_to_webp(&input, &out)
+            .unwrap();
+
+        assert_eq!(reported_original, original_size);
+        assert_eq!(reported_compressed, std::fs::metadata(&out).unwrap().len());
     }
 }

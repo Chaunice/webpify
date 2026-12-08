@@ -66,7 +66,6 @@ struct PreviewFileInfo {
     path: PathBuf,
     size: u64,
     format: String,
-    estimated_output_size: Option<u64>,
 }
 
 /// Main GUI application structure
@@ -155,7 +154,7 @@ impl Default for WebpifyGuiApp {
 
             // Basic Conversion Settings
             quality: 80,
-            mode: CompressionMode::Lossless,
+            mode: CompressionMode::Lossy,
             output_format: OutputFormat::Webp,
             threads: num_cpus::get().to_string(),
             threads_auto: true,
@@ -314,7 +313,7 @@ impl eframe::App for WebpifyGuiApp {
                     .selectable_value(
                         &mut self.current_tab,
                         Tab::Input,
-                        &Icons::with_text(Icons::FOLDER, "Input & Output"),
+                        Icons::with_text(Icons::FOLDER, "Input & Output"),
                     )
                     .clicked()
                 {
@@ -324,26 +323,26 @@ impl eframe::App for WebpifyGuiApp {
                 ui.selectable_value(
                     &mut self.current_tab,
                     Tab::Settings,
-                    &Icons::with_text(Icons::SETTINGS, "Settings"),
+                    Icons::with_text(Icons::SETTINGS, "Settings"),
                 );
                 ui.selectable_value(
                     &mut self.current_tab,
                     Tab::Advanced,
-                    &Icons::with_text(Icons::ADVANCED, "Advanced"),
+                    Icons::with_text(Icons::ADVANCED, "Advanced"),
                 );
 
                 if self.is_converting || self.total_files > 0 {
                     ui.selectable_value(
                         &mut self.current_tab,
                         Tab::Progress,
-                        &Icons::with_text(Icons::PROGRESS, "Progress"),
+                        Icons::with_text(Icons::PROGRESS, "Progress"),
                     );
                 }
                 if self.last_report.is_some() || self.error_message.is_some() {
                     ui.selectable_value(
                         &mut self.current_tab,
                         Tab::Results,
-                        &Icons::with_text(Icons::RESULTS, "Results"),
+                        Icons::with_text(Icons::RESULTS, "Results"),
                     );
                 }
 
@@ -353,13 +352,14 @@ impl eframe::App for WebpifyGuiApp {
                         self.show_help_window = true;
                     }
 
-                    if !self.input_dir.is_empty() && !self.is_converting {
-                        if ui.small_button("🔍 Preview").clicked() {
-                            // Clear any previous error messages
-                            self.error_message = None;
-                            self.show_preview_window = true;
-                            self.generate_preview();
-                        }
+                    if !self.input_dir.is_empty()
+                        && !self.is_converting
+                        && ui.small_button("🔍 Preview").clicked()
+                    {
+                        // Clear any previous error messages
+                        self.error_message = None;
+                        self.show_preview_window = true;
+                        self.generate_preview();
                     }
                 });
             });
@@ -403,12 +403,13 @@ impl eframe::App for WebpifyGuiApp {
                 let start_btn = ui
                     .add_sized(
                         [140.0, 36.0],
-                        egui::Button::new(&Icons::with_text(Icons::START, "Start Conversion"))
-                            .fill(if can_convert {
+                        egui::Button::new(Icons::with_text(Icons::START, "Start Conversion")).fill(
+                            if can_convert {
                                 egui::Color32::from_rgb(0, 150, 50)
                             } else {
                                 egui::Color32::GRAY
-                            }),
+                            },
+                        ),
                     )
                     .on_hover_text("Begin converting images to WebP format");
 
@@ -488,7 +489,7 @@ impl WebpifyGuiApp {
     }
 
     fn show_input_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(&Icons::with_text(
+        ui.heading(Icons::with_text(
             Icons::FOLDER,
             "Input & Output Configuration",
         ));
@@ -529,19 +530,18 @@ impl WebpifyGuiApp {
                                     .hint_text("Select the folder containing images to convert"),
                             );
 
-                            if ui.button("📂 Browse").clicked() {
-                                if let Some(path) = rfd::FileDialog::new()
+                            if ui.button("📂 Browse").clicked()
+                                && let Some(path) = rfd::FileDialog::new()
                                     .set_title("Select Input Directory")
                                     .pick_folder()
-                                {
-                                    self.input_dir = path.display().to_string();
+                            {
+                                self.input_dir = path.display().to_string();
 
-                                    // Auto-set output directory if enabled
-                                    if self.output_dir_auto {
-                                        let mut output_path = path;
-                                        output_path.push("webp_output");
-                                        self.output_dir = output_path.display().to_string();
-                                    }
+                                // Auto-set output directory if enabled
+                                if self.output_dir_auto {
+                                    let mut output_path = path;
+                                    output_path.push("webp_output");
+                                    self.output_dir = output_path.display().to_string();
                                 }
                             }
                         });
@@ -646,13 +646,11 @@ impl WebpifyGuiApp {
                             if ui
                                 .add_enabled(!self.output_dir_auto, egui::Button::new("📂 Browse"))
                                 .clicked()
-                            {
-                                if let Some(path) = rfd::FileDialog::new()
+                                && let Some(path) = rfd::FileDialog::new()
                                     .set_title("Select Output Directory")
                                     .pick_folder()
-                                {
-                                    self.output_dir = path.display().to_string();
-                                }
+                            {
+                                self.output_dir = path.display().to_string();
                             }
                         });
 
@@ -708,7 +706,7 @@ impl WebpifyGuiApp {
     }
 
     fn show_settings_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(&Icons::with_text(Icons::SETTINGS, "Conversion Settings"));
+        ui.heading(Icons::with_text(Icons::SETTINGS, "Conversion Settings"));
         ui.add_space(10.0);
 
         ui.horizontal(|ui| {
@@ -1026,7 +1024,7 @@ impl WebpifyGuiApp {
     }
 
     fn show_advanced_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(&Icons::with_text(Icons::ADVANCED, "Advanced Options"));
+        ui.heading(Icons::with_text(Icons::ADVANCED, "Advanced Options"));
         ui.add_space(10.0);
 
         // Input File Handling
@@ -1145,7 +1143,7 @@ impl WebpifyGuiApp {
     }
 
     fn show_progress_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(&Icons::with_text(Icons::PROGRESS, "Conversion Progress"));
+        ui.heading(Icons::with_text(Icons::PROGRESS, "Conversion Progress"));
         ui.add_space(10.0);
 
         if self.is_converting || self.total_files > 0 {
@@ -1208,7 +1206,7 @@ impl WebpifyGuiApp {
     }
 
     fn show_results_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(&Icons::with_text(Icons::RESULTS, "Conversion Results"));
+        ui.heading(Icons::with_text(Icons::RESULTS, "Conversion Results"));
         ui.add_space(10.0);
 
         // Error Display
@@ -1325,22 +1323,22 @@ impl WebpifyGuiApp {
                 ui.add_space(5.0);
 
                 ui.horizontal(|ui| {
-                    if ui.button("📄 Generate JSON Report").clicked() {
-                        if let Err(e) = webpify::generate_report(report, &ReportFormat::Json) {
-                            self.error_message = Some(format!("Failed to generate report: {}", e));
-                        }
+                    if ui.button("📄 Generate JSON Report").clicked()
+                        && let Err(e) = webpify::generate_report(report, &ReportFormat::Json)
+                    {
+                        self.error_message = Some(format!("Failed to generate report: {}", e));
                     }
 
-                    if ui.button("📊 Generate CSV Report").clicked() {
-                        if let Err(e) = webpify::generate_report(report, &ReportFormat::Csv) {
-                            self.error_message = Some(format!("Failed to generate report: {}", e));
-                        }
+                    if ui.button("📊 Generate CSV Report").clicked()
+                        && let Err(e) = webpify::generate_report(report, &ReportFormat::Csv)
+                    {
+                        self.error_message = Some(format!("Failed to generate report: {}", e));
                     }
 
-                    if ui.button("🌐 Generate HTML Report").clicked() {
-                        if let Err(e) = webpify::generate_report(report, &ReportFormat::Html) {
-                            self.error_message = Some(format!("Failed to generate report: {}", e));
-                        }
+                    if ui.button("🌐 Generate HTML Report").clicked()
+                        && let Err(e) = webpify::generate_report(report, &ReportFormat::Html)
+                    {
+                        self.error_message = Some(format!("Failed to generate report: {}", e));
                     }
                 });
             });
@@ -1412,18 +1410,13 @@ impl WebpifyGuiApp {
                 self.preview_files = files
                     .into_iter()
                     .map(|f| PreviewFileInfo {
-                        estimated_output_size: Some(webpify::converter::estimate_output_size(
-                            f.size,
-                            &self.mode,
-                            self.quality,
-                            &self.output_format,
-                        )),
                         path: f.path,
                         size: f.size,
                         format: f.format,
                     })
                     .collect();
-                self.preview_files.sort_by(|a, b| b.size.cmp(&a.size));
+                self.preview_files
+                    .sort_by_key(|f| std::cmp::Reverse(f.size));
 
                 // If no files found, show helpful message
                 if self.preview_files.is_empty() {
@@ -1492,15 +1485,6 @@ impl WebpifyGuiApp {
                     ui.add_space(5.0);
 
                     let total_size: u64 = self.preview_files.iter().map(|f| f.size).sum();
-                    let estimated_output: u64 = self.preview_files.iter()
-                        .filter_map(|f| f.estimated_output_size)
-                        .sum();
-                    let estimated_savings = total_size.saturating_sub(estimated_output);
-                    let savings_percent = if total_size > 0 {
-                        (estimated_savings as f64 / total_size as f64) * 100.0
-                    } else {
-                        0.0
-                    };
 
                     egui::Grid::new("preview_summary")
                         .num_columns(2)
@@ -1512,20 +1496,6 @@ impl WebpifyGuiApp {
 
                             ui.label("📦 Total size:");
                             ui.label(humansize::format_size(total_size, humansize::DECIMAL));
-                            ui.end_row();
-
-                            ui.label("🗜️ Estimated output:");
-                            ui.label(humansize::format_size(estimated_output, humansize::DECIMAL));
-                            ui.end_row();
-
-                            ui.label("💾 Estimated savings:");
-                            ui.colored_label(
-                                egui::Color32::GREEN,
-                                format!("{} ({:.1}%)",
-                                    humansize::format_size(estimated_savings, humansize::DECIMAL),
-                                    savings_percent
-                                )
-                            );
                             ui.end_row();
                         });
                 });
@@ -1568,24 +1538,6 @@ impl WebpifyGuiApp {
                                         ui.label(display_name);
                                         ui.label(file.format.to_uppercase());
                                         ui.label(humansize::format_size(file.size, humansize::DECIMAL));
-
-                                        if let Some(output_size) = file.estimated_output_size {
-                                            let savings = file.size.saturating_sub(output_size);
-                                            let savings_percent = if file.size > 0 {
-                                                (savings as f64 / file.size as f64) * 100.0
-                                            } else {
-                                                0.0
-                                            };
-                                            ui.colored_label(
-                                                egui::Color32::DARK_GREEN,
-                                                format!("{} (-{:.0}%)",
-                                                    humansize::format_size(output_size, humansize::DECIMAL),
-                                                    savings_percent
-                                                )
-                                            );
-                                        } else {
-                                            ui.label("Unknown");
-                                        }
                                         ui.end_row();
                                     }
                                 });
@@ -1940,18 +1892,18 @@ impl WebpifyGuiApp {
             match core.run_with_progress(Some(reporter)) {
                 Ok(report) => {
                     // Generate report if requested
-                    if generate_report {
-                        if let Err(e) = webpify::generate_report(&report, &report_format) {
-                            if let Ok(mut progress) = progress_reporter.lock() {
-                                progress.error = Some(format!(
-                                    "Conversion succeeded but failed to generate report: {}",
-                                    e
-                                ));
-                                progress.report = Some(report);
-                                progress.finished = true;
-                            }
-                            return;
+                    if generate_report
+                        && let Err(e) = webpify::generate_report(&report, &report_format)
+                    {
+                        if let Ok(mut progress) = progress_reporter.lock() {
+                            progress.error = Some(format!(
+                                "Conversion succeeded but failed to generate report: {}",
+                                e
+                            ));
+                            progress.report = Some(report);
+                            progress.finished = true;
                         }
+                        return;
                     }
 
                     if let Ok(mut progress) = progress_reporter.lock() {

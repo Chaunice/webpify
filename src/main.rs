@@ -59,7 +59,6 @@ pub struct Args {
     #[arg(short, long, value_name = "NUM")]
     pub threads: Option<usize>,
 
-    /// Compression mode (default: lossless)
     #[arg(short, long, value_enum)]
     pub mode: Option<CompressionModeArg>,
 
@@ -234,6 +233,7 @@ fn main() -> Result<()> {
     let (options, cli) = assemble(frontend)?;
     let should_generate_report = options.generate_report;
     let report_format = options.report_format.clone();
+    let dry_run = options.dry_run;
 
     // Initialize logging
     if cli.verbose {
@@ -268,9 +268,8 @@ fn main() -> Result<()> {
         generate_report(&report, &report_format)?;
     }
 
-    // Print summary if not quiet
     if !cli.quiet {
-        print_results_summary(&report);
+        print_results_summary(&report, dry_run);
     }
 
     Ok(())
@@ -295,7 +294,7 @@ fn print_ascii_banner() {
     );
 }
 
-fn print_results_summary(report: &ConversionReport) {
+fn print_results_summary(report: &ConversionReport, dry_run: bool) {
     use humansize::{DECIMAL, format_size};
 
     if report.processed_files == 0 && report.failed_files == 0 {
@@ -312,7 +311,7 @@ fn print_results_summary(report: &ConversionReport) {
         println!("  ⏭️ Skipped: {} files", report.skipped_files);
     }
 
-    if report.original_size > 0 {
+    if report.original_size > 0 && !dry_run {
         println!("\n💾 Space Analysis:");
         println!(
             "  📦 Original size: {}",

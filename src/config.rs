@@ -92,7 +92,7 @@ impl Default for ConversionOptions {
             input_dir: PathBuf::new(),
             output_dir: None,
             quality: 80,
-            mode: CompressionMode::Lossless,
+            mode: CompressionMode::Lossy,
             threads: None,
             formats: vec![
                 "jpg".to_string(),
