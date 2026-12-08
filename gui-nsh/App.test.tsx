@@ -72,9 +72,9 @@ test("text uses one mono family, not a serif fallback", async () => {
   // what a headless run reports.
   const app = await open("./App.tsx");
   const heading = app.spanStyle("text:Webpify");
-  expect(heading.fontFamily).toContain("AKR DWG SC NFM");
+  expect(heading.fontFamily).toContain("Geist");
   const label = app.spanStyle("text:Quality");
-  expect(label.fontFamily).toContain("AKR DWG SC NFM");
+  expect(label.fontFamily).toContain("Geist");
 });
 
 test("muted labels keep enough contrast to read", async () => {

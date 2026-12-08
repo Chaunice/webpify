@@ -2,9 +2,9 @@ import { context } from "nsh";
 import { light, type Palette as Colors } from "./palette";
 import { focus, tracking } from "./tokens";
 
-const appFont = "AKR DWG SC NFM";
+const appFont = "Geist";
 export const defaultFont = appFont + ", Inter, system-ui, sans-serif";
-export const defaultMonoFont = appFont + ", ui-monospace, monospace";
+export const defaultMonoFont = appFont + ", 'Geist Mono', ui-monospace, monospace";
 
 export interface Fonts { interface: string; mono: string }
 

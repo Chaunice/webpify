@@ -1,5 +1,6 @@
 import { mount, signal, View, Scroll } from "nsh";
 import type { JSX } from "nsh/types";
+import "./ui/fonts";
 import { Window } from "nsh/desktop";
 import { Convert, Picker, Options, Progress, Scan } from "webpify-native";
 import { Button } from "./ui/button";
