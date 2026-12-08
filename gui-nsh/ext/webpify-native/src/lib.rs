@@ -42,6 +42,13 @@ pub struct Scan {
 }
 
 #[derive(JsObject, Default, Clone)]
+pub struct LogEntry {
+    pub path: String,
+    pub saved: i32,
+    pub failed: bool,
+}
+
+#[derive(JsObject, Default, Clone)]
 pub struct Progress {
         pub total: f64,
         pub processed: f64,
@@ -49,7 +56,8 @@ pub struct Progress {
         pub done: f64,
         pub error: String,
         pub summary: String,
-        pub log: Vec<String>,
+        pub log: Vec<LogEntry>,
+        pub failed_log: Vec<LogEntry>,
 }
 
 fn current() -> &'static Mutex<Option<Arc<Run>>> {
@@ -87,17 +95,31 @@ impl ProgressReporter for RunReporter {
 
     fn report_success(&self, file_path: &str, original_size: u64, compressed_size: u64) {
         let saved = if original_size > 0 {
-            (original_size.saturating_sub(compressed_size)) as f64 / original_size as f64 * 100.0
+            (original_size as f64 - compressed_size as f64) / original_size as f64 * 100.0
         } else {
             0.0
         };
-        self.0
-            .publish(|p| p.log.push(format!("{file_path}: saved {saved:.0}%")));
+        self.0.publish(|p| p.log.push(LogEntry {
+            path: file_path.to_string(),
+            saved: saved.round() as i32,
+            failed: false,
+        }));
     }
 
     fn report_error(&self, file_path: &str, error: &str) {
-        self.0
-            .publish(|p| p.log.push(format!("{file_path}: {error}")));
+        self.0.publish(|p| {
+            p.failed_log.push(LogEntry {
+                path: file_path.to_string(),
+                saved: 0,
+                failed: true,
+            });
+            p.log.push(LogEntry {
+                path: file_path.to_string(),
+                saved: 0,
+                failed: true,
+            });
+            let _ = error;
+        });
     }
 
     fn finish_conversion(&self) {

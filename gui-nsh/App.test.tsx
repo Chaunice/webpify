@@ -4,6 +4,7 @@ import { expect, open, test } from "nsh/test";
 const FIXTURE = "/home/chaunice/Code/webpify/gui-nsh/.fixtures";
 const ALL_WEBP = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/webp_only";
 const EMPTY = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/empty";
+const MANY = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/many";
 
 let run = 0;
 function outputDir(): string {
@@ -231,6 +232,45 @@ test("no text is larger than a heading or smaller than a caption", async () => {
     if (!style) continue;
     expect([10, 12, 16]).toContain(Math.round(style.fontSize));
   }
+});
+
+test("a conversion that grows reports a negative saving", async () => {
+  // Regression: report_success used saturating_sub, so any output larger than
+  // its input reported "saved 0%" instead of a negative figure. WebP to AVIF
+  // grows, so an entire AVIF run read as no change at all.
+  const out = outputDir();
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", ALL_WEBP);
+  await app.type("id:output-folder", out);
+  await app.press("text:Advanced");
+  await app.waitFor("label:Re-encode WebP sources");
+  await app.press("label:Re-encode WebP sources");
+  await app.press("text:AVIF");
+  await app.press("text:Start");
+  await app.waitUntil(() => app.texts().some((t) => /^-\d+%$/.test(t)), { timeout: 60_000 });
+  expect(app.texts().some((t) => /^-\d+%$/.test(t))).toBe(true);
+});
+
+test("the log keeps one height however many files convert", async () => {
+  // Reported: the result list grew with every file and moved everything below
+  // it, so a large run pushed the settings off the screen.
+  const out = outputDir();
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", MANY);
+  await app.type("id:output-folder", out);
+  await app.press("text:Advanced");
+  await app.waitFor("label:Re-encode WebP sources");
+  await app.press("label:Re-encode WebP sources");
+  const before = app.layout("text:Advanced");
+  await app.press("text:Start");
+  await app.waitFor("id:log-panel", { timeout: 60_000 });
+  await new Promise((r) => setTimeout(r, 3000));
+  const panel = app.layout("id:log-panel");
+  const after = app.layout("text:Advanced");
+  expect(panel).not.toBeNull();
+  expect(panel!.height).toBeLessThan(300);
+  expect(before).not.toBeNull();
+  expect(after).not.toBeNull();
 });
 
 test("counting a folder of only webp says so", async () => {

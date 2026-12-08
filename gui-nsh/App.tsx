@@ -2,7 +2,7 @@ import { effect, keymap, mount, signal, View, Scroll, windowSize } from "nsh";
 import type { JSX } from "nsh/types";
 import "./ui/fonts";
 import { Window, displays } from "nsh/desktop";
-import { Convert, Picker, Options, Progress, Scan } from "webpify-native";
+import { Convert, Picker, Options, Progress, Scan, LogEntry } from "webpify-native";
 import { Button } from "./ui/button";
 import { Chip } from "./ui/chip";
 import { Field, FormField } from "./ui/input";
@@ -19,6 +19,9 @@ import * as glyph from "./ui/icons";
 
 const PRESETS = [65, 80, 90];
 
+/** The log scrolls in a box of this height, so more files never reflow the page. */
+const LOG_HEIGHT = 200;
+
 const empty: Progress = {
   total: 0,
   processed: 0,
@@ -27,6 +30,7 @@ const empty: Progress = {
   error: "",
   summary: "",
   log: [],
+  failedLog: [],
 };
 
 function percent(p: Progress): number {
@@ -467,36 +471,40 @@ function Result(props: { progress: Progress; finished: boolean; onSave: (format:
   );
 }
 
-function LogPanel(props: { log: string[] }) {
+function LogPanel(props: { log: LogEntry[] }) {
   const c = colors();
+  const savedCount = () => props.log.filter((e) => !e.failed && e.saved > 0).length;
   return (
-    <Card style={{ overflow: "hidden" }}>
-      <View
-        style={{
-          ...row,
-          gap: space[8],
-          height: space[24],
-          paddingHorizontal: space[8],
-          borderBottomWidth: 1,
-          borderColor: c.border,
-        }}
-      >
+    <View testID="log-panel" style={{ gap: space[4] }}>
+      <View style={{ ...row, gap: space[8], height: space[24] }}>
         <Caption text="Files" />
+        <Label variant="caption" tone="faint">
+          {`${props.log.length} · ${savedCount()} smaller`}
+        </Label>
         <View style={{ flex: 1 }} />
         <Caption text="Saved" />
       </View>
-      {props.log.slice(-200).map((line) => (
-        <LogRow line={line} />
-      ))}
-    </Card>
+      <View
+        style={{
+          height: LOG_HEIGHT,
+          borderWidth: 1,
+          borderColor: c.border,
+          backgroundColor: c.canvas,
+          overflow: "hidden",
+        }}
+      >
+        <Scroll style={{ flex: 1 }}>
+          {props.log.map((entry) => (
+            <LogRow entry={entry} />
+          ))}
+        </Scroll>
+      </View>
+    </View>
   );
 }
 
-function LogRow(props: { line: string }) {
+function LogRow(props: { entry: LogEntry }) {
   const c = colors();
-  const at = props.line.lastIndexOf(": saved ");
-  const path = at >= 0 ? props.line.slice(0, at) : props.line;
-  const tail = at >= 0 ? props.line.slice(at + 2) : "";
   return (
     <View
       style={{
@@ -504,17 +512,21 @@ function LogRow(props: { line: string }) {
         gap: space[8],
         height: space[20],
         paddingHorizontal: space[8],
-        borderTopWidth: 1,
+        borderBottomWidth: 1,
         borderColor: c.border,
       }}
     >
-      <View style={{ flex: 1 }}>
-        <Label variant="caption" tone="mutedInk" mono lines={1}>
-          {shortPath(path)}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Label variant="caption" tone={props.entry.failed ? "red" : "mutedInk"} mono lines={1}>
+          {shortPath(props.entry.path)}
         </Label>
       </View>
-      <Label variant="caption" tone="green" mono>
-        {tail}
+      <Label
+        variant="caption"
+        mono
+        tone={props.entry.failed ? "red" : props.entry.saved > 0 ? "green" : props.entry.saved < 0 ? "warningInk" : "faint"}
+      >
+        {props.entry.failed ? "failed" : `${props.entry.saved > 0 ? "+" : ""}${props.entry.saved}%`}
       </Label>
     </View>
   );
