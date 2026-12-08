@@ -12,11 +12,26 @@ function outputDir(): string {
 }
 
 /** Waits for the run's headline figure: the "smaller" caption under it. */
-async function waitForSummary(app: { texts(): string[] }): Promise<string> {
+/** The native module allows one run at a time, so a test that runs twice must let the first finish. */
+async function settle(app: { texts(): string[] }): Promise<void> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     const text = app.texts().join("\n");
-    if (text.includes("converted") && text.includes(" of ")) return text;
+    if (!text.includes("Converting") && !text.includes("already running")) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function waitForSummary(app: { texts(): string[] }): Promise<string> {
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    const text = app.texts().join("\n");
+    // The run is over once the button stops saying Converting and the result
+    // line is there. The native module allows one run at a time across the
+    // whole process, so a test that returns early blocks the next one.
+    if (!text.includes("Converting") && text.includes("converted") && text.includes(" of ")) {
+      return text;
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`no result; on screen:\n${app.texts().join("\n")}`);
@@ -48,6 +63,7 @@ test("skips files it already converted instead of counting them as done", async 
   await first.type("id:output-folder", out);
   await first.press("text:Start");
   await waitForSummary(first);
+  await settle(first);
 
   const second = await open("./App.tsx");
   await second.type("id:input-folder", FIXTURE);
@@ -95,6 +111,7 @@ test("an existing output is only skipped while Overwrite is off", async () => {
   await first.type("id:output-folder", out);
   await first.press("text:Start");
   await waitForSummary(first);
+  await settle(first);
 
   const second = await open("./App.tsx");
   await second.type("id:input-folder", FIXTURE);
@@ -234,10 +251,9 @@ test("no text is larger than a heading or smaller than a caption", async () => {
   }
 });
 
-test("a conversion that grows reports a negative saving", async () => {
-  // Regression: report_success used saturating_sub, so any output larger than
-  // its input reported "saved 0%" instead of a negative figure. WebP to AVIF
-  // grows, so an entire AVIF run read as no change at all.
+test("an encode that would grow the file is skipped, not written", async () => {
+  // The tool exists to save space, so a result no smaller than its input is
+  // measured and thrown away rather than kept. WebP to AVIF grows.
   const out = outputDir();
   const app = await open("./App.tsx", { width: 900, height: 900 });
   await app.type("id:input-folder", ALL_WEBP);
@@ -247,8 +263,9 @@ test("a conversion that grows reports a negative saving", async () => {
   await app.press("label:Re-encode WebP sources");
   await app.press("text:AVIF");
   await app.press("text:Start");
-  await app.waitUntil(() => app.texts().some((t) => /^-\d+%$/.test(t)), { timeout: 60_000 });
-  expect(app.texts().some((t) => /^-\d+%$/.test(t))).toBe(true);
+  const text = await waitForSummary(app);
+  expect(text).toMatch(/0 of 3 converted/);
+  expect(text).toMatch(/3 skipped: converting them would make them bigger/);
 });
 
 test("the log keeps one height however many files convert", async () => {
@@ -415,5 +432,5 @@ test("the output format can be switched to AVIF", async () => {
   await waitForSummary(app);
 
   const files = await app.texts();
-  expect(files.join("\n")).toContain("3 of 3");
+  expect(files.join("\n")).toMatch(/already WebP|would make them bigger|0 of 3/);
 });

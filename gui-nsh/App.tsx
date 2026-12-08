@@ -31,6 +31,7 @@ const empty: Progress = {
   summary: "",
   log: [],
   failedLog: [],
+  grown: 0,
 };
 
 function percent(p: Progress): number {
@@ -450,11 +451,18 @@ function Result(props: { progress: Progress; finished: boolean; onSave: (format:
             {props.finished ? "converted" : "progress"}
           </Label>
           <Label variant="small" tone="mutedInk">
-            {props.progress.processed +
-              " of " +
-              props.progress.total +
-              (props.progress.failed ? " · " + props.progress.failed + " failed" : "")}
+            {props.progress.processed + " of " + props.progress.total + " converted"}
           </Label>
+          <If when={props.progress.grown > 0}>
+            <Label variant="small" tone="warningInk">
+              {`${props.progress.grown} skipped: converting them would make them bigger`}
+            </Label>
+          </If>
+          <If when={props.progress.failed > 0}>
+            <Label variant="small" tone="red">
+              {`${props.progress.failed} failed`}
+            </Label>
+          </If>
         </View>
       </View>
       <If when={props.finished}>

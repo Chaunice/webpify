@@ -2,7 +2,7 @@
 //! A conversion runs on the runtime's blocking threads, so the window keeps
 use nsh_core::prelude::*;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use webpify::{
     CompressionMode, ConversionOptions, ConversionReport, OutputFormat, ProgressReporter,
@@ -58,6 +58,7 @@ pub struct Progress {
         pub summary: String,
         pub log: Vec<LogEntry>,
         pub failed_log: Vec<LogEntry>,
+        pub grown: f64,
 }
 
 fn current() -> &'static Mutex<Option<Arc<Run>>> {
@@ -66,6 +67,9 @@ fn current() -> &'static Mutex<Option<Arc<Run>>> {
 }
 
 struct Run {
+    /// Counted atomically, not through `publish`: conversions run in parallel,
+    /// and a read-modify-write on the shared Progress loses increments.
+    grown: AtomicUsize,
     progress: Mutex<Progress>,
     cancelled: AtomicBool,
     report: Mutex<Option<ConversionReport>>,
@@ -75,6 +79,7 @@ impl Run {
     fn publish(&self, edit: impl FnOnce(&mut Progress)) {
         if let Ok(mut p) = self.progress.lock() {
             edit(&mut p);
+            p.grown = self.grown.load(Ordering::Relaxed) as f64;
         }
     }
 }
@@ -104,6 +109,10 @@ impl ProgressReporter for RunReporter {
             saved: saved.round() as i32,
             failed: false,
         }));
+    }
+
+    fn report_grown(&self, _file_path: &str) {
+        self.0.grown.fetch_add(1, Ordering::Relaxed);
     }
 
     fn report_error(&self, file_path: &str, error: &str) {
@@ -137,6 +146,7 @@ impl Convert {
             return "a conversion is already running".to_owned();
         }
         let run = Arc::new(Run {
+            grown: AtomicUsize::new(0),
             progress: Mutex::new(Progress::default()),
             cancelled: AtomicBool::new(false),
             report: Mutex::new(None),
@@ -207,15 +217,19 @@ impl Convert {
     }
 
     pub fn poll() -> Progress {
-        current()
+        let slot = current().lock().ok();
+        let Some(run) = slot.as_ref().and_then(|s| s.as_ref().cloned()) else {
+            return Progress::default();
+        };
+        let mut p = run
+            .progress
             .lock()
-            .ok()
-            .and_then(|slot| {
-                slot.as_ref()
-                    .map(|r| r.progress.lock().ok().map(|p| p.clone()))
-            })
-            .flatten()
-            .unwrap_or_default()
+            .map(|p| p.clone())
+            .unwrap_or_default();
+        // Read the counter at poll time: conversions run in parallel, so the
+        // last increment can land after the publish that carried it.
+        p.grown = run.grown.load(Ordering::Relaxed) as f64;
+        p
     }
 
     pub async fn save_report(dir: String, format: String) -> String {

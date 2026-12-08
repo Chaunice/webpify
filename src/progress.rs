@@ -18,6 +18,10 @@ pub trait ProgressReporter: Send + Sync {
 
     /// Report successful conversion of a file
     fn report_success(&self, _file_path: &str, _original_size: u64, _compressed_size: u64) {}
+
+    /// Report a file whose encode would have been larger than the input, so
+    /// it was not written.
+    fn report_grown(&self, _file_path: &str) {}
 }
 
 /// Console-based progress reporter using indicatif

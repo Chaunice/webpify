@@ -17,7 +17,7 @@ pub mod utils;
 
 // Re-export commonly used types
 pub use config::{Config, ConversionOptions, ProfileConfig};
-pub use converter::ImageConverter;
+pub use converter::{ConvertedSizes, ImageConverter};
 pub use core::WebpifyCore;
 pub use progress::ProgressReporter;
 pub use stats::ConversionStats;

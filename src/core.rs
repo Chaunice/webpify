@@ -10,7 +10,7 @@ use std::time::Instant;
 use crate::{
     ConversionReport, ReplaceInputMode,
     config::ConversionOptions,
-    converter::ImageConverter,
+    converter::{ConvertedSizes, ImageConverter},
     discovery::{DiscoveryOptions, FileInfo, discover_files},
     progress::ProgressReporter,
     stats::ConversionStats,
@@ -19,6 +19,12 @@ use crate::{
 /// What happened to one file. A skipped file is not a conversion, so it must
 enum Outcome {
     Skipped,
+    /// The encode would have been larger than the input, so nothing was
+    /// written: batch conversion exists to save space.
+    Grown {
+        original_size: u64,
+        would_be: u64,
+    },
     Converted {
         original_size: u64,
         compressed_size: u64,
@@ -150,6 +156,20 @@ impl WebpifyCore {
 
             match result {
                 Ok(Outcome::Skipped) => {}
+                Ok(Outcome::Grown {
+                    original_size,
+                    would_be,
+                }) => {
+                    if let Some(reporter) = &progress_reporter {
+                        reporter.report_grown(&input_path.display().to_string());
+                    }
+                    log::info!(
+                        "{} skipped: {} bytes would grow to {}",
+                        input_path.display(),
+                        original_size,
+                        would_be
+                    );
+                }
                 Ok(Outcome::Converted {
                     original_size,
                     compressed_size,
@@ -236,12 +256,32 @@ impl WebpifyCore {
         }
 
         // Perform conversion
-        let (original_size, compressed_size) =
-            converter.convert_to_webp(input_path, &output_path)?;
-        Ok(Outcome::Converted {
-            original_size,
-            compressed_size,
-        })
+        match converter.convert_to_webp(input_path, &output_path)? {
+            ConvertedSizes::Written {
+                original_size,
+                compressed_size,
+            } => Ok(Outcome::Converted {
+                original_size,
+                compressed_size,
+            }),
+            ConvertedSizes::Skipped { original_size, would_be } => {
+                self.stats.record_skip();
+                log::info!(
+                    "{} would have grown from {} to {} bytes; skipped",
+                    input_path.display(),
+                    original_size,
+                    would_be
+                );
+                Ok(Outcome::Grown {
+                    original_size,
+                    would_be,
+                })
+            }
+            ConvertedSizes::DryRun => Ok(Outcome::Converted {
+                original_size: 0,
+                compressed_size: 0,
+            }),
+        }
     }
 
     /// Calculate the output path for a given input file
