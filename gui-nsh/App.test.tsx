@@ -184,6 +184,26 @@ test("every control in the settings panel lays out at a usable size", async () =
   }
 });
 
+test("choosing a quality takes it out of lossless", async () => {
+  // Regression: with lossless on, the three quality chips were disabled, so
+  // the only way back was to press Lossless again first. Pressing a quality
+  // now means it, and turns lossless off.
+  const app = await open("./App.tsx");
+  const shown = () => app.texts().find((t) => t === "lossless" || t.startsWith("q")) ?? "?";
+
+  await app.press("id:quality-lossless");
+  expect(shown()).toBe("lossless");
+
+  await app.press("id:quality-90");
+  expect(shown()).toBe("q90");
+
+  await app.press("id:quality-lossless");
+  expect(shown()).toBe("lossless");
+
+  await app.press("id:quality-65");
+  expect(shown()).toBe("q65");
+});
+
 test("a settings row keeps its control inside the row", async () => {
   // Regression: ListRow insets its own 16px, so a row placed inside an
   // already-padded container pushed its trailing control past the edge and

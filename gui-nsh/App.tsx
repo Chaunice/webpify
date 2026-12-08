@@ -79,6 +79,11 @@ function App() {
     scan.set({ files: 0, bytes: 0, skipped: 0, error: "" });
   }
 
+  function chooseQuality(quality: number) {
+    settings.update((s) => ({ ...s, quality, lossless: false }));
+    scan.set({ files: 0, bytes: 0, skipped: 0, error: "" });
+  }
+
   let poller: ReturnType<typeof setInterval> | undefined;
 
   function stopPolling() {
@@ -153,8 +158,8 @@ function App() {
                     testID={"quality-" + preset}
                     label={String(preset)}
                     selected={settings().quality === preset && !settings().lossless}
-                    disabled={running() || settings().lossless}
-                    onPress={() => set("quality", preset)}
+                    disabled={running()}
+                    onPress={() => chooseQuality(preset)}
                   />
                 ))}
                 <Chip
