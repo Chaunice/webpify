@@ -1,0 +1,475 @@
+//! What the Webpify UI reaches in Rust: the conversion itself, and the
+//! A conversion runs on the runtime's blocking threads, so the window keeps
+use nsh_core::prelude::*;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use webpify::{
+    CompressionMode, ConversionOptions, ConversionReport, OutputFormat, ProgressReporter,
+    ReplaceInputMode, ReportFormat, WebpifyCore,
+    discovery::{DiscoveryOptions, discover_files},
+};
+
+#[native_module("webpify-native")]
+fn native(registry: &mut Registry) {
+    registry.module::<Convert>().module::<Picker>();
+}
+
+#[derive(JsObject, Default, Clone)]
+pub struct Options {
+    pub input: String,
+    pub output: String,
+    pub quality: f64,
+    pub lossless: bool,
+    pub format: String,
+    pub formats: String,
+    pub min_size: f64,
+    pub max_size: f64,
+    pub overwrite: bool,
+    pub preserve_structure: bool,
+    pub reencode_webp: bool,
+    pub threads: f64,
+    pub replace_input: String,
+}
+
+#[derive(JsObject, Default, Clone)]
+pub struct Scan {
+    pub files: f64,
+    pub bytes: f64,
+    pub skipped: f64,
+    pub error: String,
+    pub note: String,
+    pub estimated_saved: f64,
+    pub sampled: f64,
+}
+
+#[derive(JsObject, Default, Clone)]
+pub struct LogEntry {
+    pub path: String,
+    pub saved: i32,
+    pub before: f64,
+    pub after: f64,
+    pub failed: bool,
+    pub error: String,
+}
+
+#[derive(JsObject, Default, Clone)]
+pub struct Progress {
+    pub total: f64,
+    pub processed: f64,
+    pub failed: f64,
+    pub done: f64,
+    pub error: String,
+    pub summary: String,
+    pub log: Vec<LogEntry>,
+    pub failed_log: Vec<LogEntry>,
+    pub grown: f64,
+    pub bytes_before: f64,
+    pub bytes_after: f64,
+    pub elapsed_ms: f64,
+}
+
+/// Encodes a few files for real and scales their saving up to the batch.
+///
+/// Sampling rather than converting everything: the answer is wanted before a
+/// run, and a scan that takes as long as the run is not a scan. Mixed batches
+/// make the estimate rough, so the UI says so.
+fn estimate_saving(
+    files: &[(std::path::PathBuf, u64)],
+    options: &webpify::ConversionOptions,
+) -> (f64, f64) {
+    const SAMPLE: usize = 3;
+    if files.is_empty() {
+        return (0.0, 0.0);
+    }
+    let step = (files.len() / SAMPLE).max(1);
+    let sample: Vec<_> = files.iter().step_by(step).take(SAMPLE).collect();
+    let converter = webpify::ImageConverter::new_with_dry_run(
+        options.quality,
+        &options.mode,
+        &options.output_format,
+        false,
+    );
+    static SCANS: AtomicU64 = AtomicU64::new(0);
+    let tick = SCANS.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("webpify-scan-{}-{tick}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let mut before = 0u64;
+    let mut after = 0u64;
+    let mut counted = 0u64;
+    for (path, size) in &sample {
+        let out = dir.join(format!("s{counted}"));
+        if converter.convert_to_webp(path, &out).is_ok() {
+            before += size;
+            after += std::fs::metadata(&out).map(|m| m.len()).unwrap_or(*size);
+            counted += 1;
+        }
+        let _ = std::fs::remove_file(&out);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    if counted == 0 || before == 0 || after >= before {
+        return (0.0, counted as f64);
+    }
+    let ratio = (before - after) as f64 / before as f64;
+    let total: u64 = files.iter().map(|(_, size)| size).sum();
+    (total as f64 * ratio, counted as f64)
+}
+
+const ERR_REPORT_NO_RUN: &str = "!no run";
+const ERR_REPORT_FAILED: &str = "!failed: ";
+
+fn current() -> &'static Mutex<Option<Arc<Run>>> {
+    static CURRENT: OnceLock<Mutex<Option<Arc<Run>>>> = OnceLock::new();
+    CURRENT.get_or_init(|| Mutex::new(None))
+}
+
+struct Run {
+    /// Counted atomically, not through `publish`: conversions run in parallel,
+    /// and a read-modify-write on the shared Progress loses increments.
+    grown: AtomicUsize,
+    started: std::time::Instant,
+    bytes_before: AtomicU64,
+    bytes_after: AtomicU64,
+    progress: Mutex<Progress>,
+    cancelled: AtomicBool,
+    report: Mutex<Option<ConversionReport>>,
+}
+
+impl Run {
+    fn publish(&self, edit: impl FnOnce(&mut Progress)) {
+        if let Ok(mut p) = self.progress.lock() {
+            edit(&mut p);
+            p.grown = self.grown.load(Ordering::Relaxed) as f64;
+            p.bytes_before = self.bytes_before.load(Ordering::Relaxed) as f64;
+            p.bytes_after = self.bytes_after.load(Ordering::Relaxed) as f64;
+        }
+    }
+}
+
+struct RunReporter(Arc<Run>);
+
+impl ProgressReporter for RunReporter {
+    fn set_total_files(&self, total: usize) {
+        self.0.publish(|p| p.total = total as f64);
+    }
+
+    fn update_progress(&self, processed: usize, failed: usize) {
+        self.0.publish(|p| {
+            p.processed = processed as f64;
+            p.failed = failed as f64;
+        });
+    }
+
+    fn report_success(&self, file_path: &str, original_size: u64, compressed_size: u64) {
+        let saved = if original_size > 0 {
+            (original_size as f64 - compressed_size as f64) / original_size as f64 * 100.0
+        } else {
+            0.0
+        };
+        self.0
+            .bytes_before
+            .fetch_add(original_size, Ordering::Relaxed);
+        self.0
+            .bytes_after
+            .fetch_add(compressed_size, Ordering::Relaxed);
+        self.0.publish(|p| {
+            p.log.push(LogEntry {
+                path: file_path.to_string(),
+                saved: saved.round() as i32,
+                before: original_size as f64,
+                after: compressed_size as f64,
+                failed: false,
+                error: String::new(),
+            })
+        });
+    }
+
+    fn report_grown(&self, _file_path: &str) {
+        self.0.grown.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn report_error(&self, file_path: &str, error: &str) {
+        self.0.publish(|p| {
+            let reason = error.to_string();
+            p.failed_log.push(LogEntry {
+                path: file_path.to_string(),
+                saved: 0,
+                before: 0.0,
+                after: 0.0,
+                failed: true,
+                error: reason.clone(),
+            });
+            p.log.push(LogEntry {
+                path: file_path.to_string(),
+                saved: 0,
+                before: 0.0,
+                after: 0.0,
+                failed: true,
+                error: reason,
+            });
+        });
+    }
+
+    fn finish_conversion(&self) {
+        let elapsed = self.0.started.elapsed().as_secs_f64() * 1000.0;
+        self.0.publish(|p| {
+            p.done = 1.0;
+            p.elapsed_ms = elapsed;
+        });
+    }
+}
+
+#[module]
+pub struct Convert;
+
+#[module]
+impl Convert {
+    pub async fn start(options: Options) -> String {
+        if busy() {
+            return "a conversion is already running".to_owned();
+        }
+        let run = Arc::new(Run {
+            grown: AtomicUsize::new(0),
+            started: std::time::Instant::now(),
+            bytes_before: AtomicU64::new(0),
+            bytes_after: AtomicU64::new(0),
+            progress: Mutex::new(Progress::default()),
+            cancelled: AtomicBool::new(false),
+            report: Mutex::new(None),
+        });
+        if let Ok(mut slot) = current().lock() {
+            *slot = Some(run.clone());
+        }
+
+        let options = to_conversion(&options);
+        let reporter = Arc::clone(&run);
+        // Not awaited: the work runs on the blocking pool either way, and the
+        // UI polls for progress instead of waiting for the run to end.
+        drop(blocking(move || {
+            let mut core = WebpifyCore::new(options);
+            let result = core.run_with_progress(Some(Box::new(RunReporter(reporter.clone()))));
+            if let Ok(report) = &result
+                && let Ok(mut slot) = reporter.report.lock()
+            {
+                *slot = Some(report.clone());
+            }
+            reporter.publish(|p| {
+                p.done = 1.0;
+                match result {
+                    Ok(report) => {
+                        p.summary = format!(
+                            "{} converted, {} failed, {} skipped, {} to {} bytes",
+                            report.processed_files,
+                            report.failed_files,
+                            report.skipped_files,
+                            report.original_size,
+                            report.compressed_size,
+                        )
+                    }
+                    Err(error) => p.error = format!("{error:#}"),
+                }
+            });
+        }));
+
+        String::new()
+    }
+
+    pub async fn scan(options: Options) -> Scan {
+        let options = to_conversion(&options);
+        blocking(move || {
+            let discovery = DiscoveryOptions::from(&options);
+            match discover_files(&options.input_dir, &discovery) {
+                Ok(files) => {
+                    let (seen, note) = why_empty(&options.input_dir, &discovery, files.len());
+                    let pairs: Vec<_> = files.iter().map(|f| (f.path.clone(), f.size)).collect();
+                    let (estimated_saved, sampled) = estimate_saving(&pairs, &options);
+                    Scan {
+                        files: files.len() as f64,
+                        bytes: files.iter().map(|f| f.size).sum::<u64>() as f64,
+                        skipped: seen.saturating_sub(files.len()) as f64,
+                        error: String::new(),
+                        note,
+                        estimated_saved,
+                        sampled,
+                    }
+                }
+                Err(error) => Scan {
+                    error: format!("{error:#}"),
+                    ..Scan::default()
+                },
+            }
+        })
+        .await
+        .unwrap_or_else(|error| Scan {
+            error: format!("scan failed: {error}"),
+            ..Scan::default()
+        })
+    }
+
+    pub fn poll() -> Progress {
+        let slot = current().lock().ok();
+        let Some(run) = slot.as_ref().and_then(|s| s.as_ref().cloned()) else {
+            return Progress::default();
+        };
+        let mut p = run.progress.lock().map(|p| p.clone()).unwrap_or_default();
+        // Read the counter at poll time: conversions run in parallel, so the
+        // last increment can land after the publish that carried it.
+        p.grown = run.grown.load(Ordering::Relaxed) as f64;
+        p
+    }
+
+    pub async fn save_report(dir: String, format: String) -> String {
+        let report = current().lock().ok().and_then(|slot| {
+            slot.as_ref()
+                .and_then(|r| r.report.lock().ok().and_then(|g| g.clone()))
+        });
+        let Some(report) = report else {
+            return ERR_REPORT_NO_RUN.to_owned();
+        };
+        let format = match format.as_str() {
+            "csv" => ReportFormat::Csv,
+            "html" => ReportFormat::Html,
+            _ => ReportFormat::Json,
+        };
+        let dir = PathBuf::from(dir);
+        blocking(
+            move || match webpify::generate_report(&report, &format, &dir) {
+                Ok(path) => path.display().to_string(),
+                Err(error) => format!("{ERR_REPORT_FAILED}{error:#}"),
+            },
+        )
+        .await
+        .unwrap_or_else(|error| format!("{ERR_REPORT_FAILED}{error}"))
+    }
+
+    pub fn cancel() {
+        if let Ok(slot) = current().lock()
+            && let Some(run) = slot.as_ref()
+        {
+            run.cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Counts every file under the folder and says why the run would be empty, so
+/// pressing Count files never answers with nothing at all.
+fn why_empty(
+    input: &std::path::Path,
+    discovery: &DiscoveryOptions,
+    found: usize,
+) -> (usize, String) {
+    let mut total = 0usize;
+    let mut webp = 0usize;
+    let mut images = 0usize;
+    for entry in walkdir::WalkDir::new(input).follow_links(false) {
+        let Ok(entry) = entry else { continue };
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let Some(ext) = entry
+            .path()
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_lowercase())
+        else {
+            continue;
+        };
+        total += 1;
+        if ext == "webp" {
+            webp += 1;
+        }
+        if discovery.formats.contains(&ext) {
+            images += 1;
+        }
+    }
+    if found > 0 {
+        return (total, String::new());
+    }
+    let note = if total == 0 {
+        "The folder has no files in it.".to_string()
+    } else if images == 0 {
+        format!("None of the {total} files is an image this converts to.")
+    } else if webp == images && !discovery.reencode_webp {
+        format!(
+            "All {webp} images are already WebP. Turn on Re-encode WebP sources to convert them again."
+        )
+    } else {
+        format!("None of the {images} images passes the size filter.")
+    };
+    (total, note)
+}
+
+fn to_conversion(o: &Options) -> ConversionOptions {
+    let formats: Vec<String> = o
+        .formats
+        .split(',')
+        .map(|f| f.trim().trim_start_matches('.').to_lowercase())
+        .filter(|f| !f.is_empty())
+        .collect();
+    let built = ConversionOptions::default();
+    ConversionOptions {
+        input_dir: PathBuf::from(&o.input),
+        output_dir: (!o.output.is_empty()).then(|| PathBuf::from(&o.output)),
+        quality: o.quality.clamp(0.0, 100.0) as u8,
+        mode: if o.lossless {
+            CompressionMode::Lossless
+        } else {
+            CompressionMode::Lossy
+        },
+        threads: (o.threads > 0.0).then_some(o.threads as usize),
+        formats: if formats.is_empty() {
+            built.formats.clone()
+        } else {
+            formats
+        },
+        overwrite: o.overwrite,
+        preserve_structure: o.preserve_structure,
+        max_size: (o.max_size > 0.0).then_some(o.max_size as u64),
+        min_size: o.min_size.max(0.0) as u64,
+        replace_input: match o.replace_input.as_str() {
+            "recycle" => ReplaceInputMode::Recycle,
+            "delete" => ReplaceInputMode::Delete,
+            _ => ReplaceInputMode::Off,
+        },
+        reencode_webp: o.reencode_webp,
+        dry_run: false,
+        generate_report: false,
+        output_format: if o.format.eq_ignore_ascii_case("avif") {
+            OutputFormat::Avif
+        } else {
+            OutputFormat::Webp
+        },
+        ..built
+    }
+}
+
+fn busy() -> bool {
+    current()
+        .lock()
+        .ok()
+        .and_then(|slot| {
+            slot.as_ref()
+                .map(|r| r.progress.lock().ok().map(|p| p.done < 1.0))
+        })
+        .flatten()
+        .unwrap_or(false)
+}
+
+#[module]
+pub struct Picker;
+
+#[module]
+impl Picker {
+    pub async fn folder() -> String {
+        blocking(|| {
+            rfd::FileDialog::new()
+                .set_title("Choose a folder of images")
+                .pick_folder()
+        })
+        .await
+        .ok()
+        .flatten()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default()
+    }
+}

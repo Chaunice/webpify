@@ -16,10 +16,8 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact: webpify-linux-x86_64
-            gui: true
           - os: windows-latest
             artifact: webpify-windows-x86_64
-            gui: true
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -28,14 +26,11 @@ jobs:
       - name: Build CLI
         run: cargo build --locked --release
 
-      - name: Build GUI
-        run: cargo build --locked --release --features gui --bin webpify-gui
-
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist
-          cp target/release/webpify target/release/webpify-gui dist/
+          cp target/release/webpify dist/
           tar -czf "${{ matrix.artifact }}.tar.gz" -C dist .
 
       - name: Package (Windows)
@@ -43,7 +38,6 @@ jobs:
         run: |
           mkdir dist
           copy target\release\webpify.exe dist\
-          copy target\release\webpify-gui.exe dist\
           Compress-Archive -Path dist\* -DestinationPath "${{ matrix.artifact }}.zip"
 
       - uses: actions/upload-artifact@v4

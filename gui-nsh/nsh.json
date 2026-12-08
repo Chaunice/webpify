@@ -1,0 +1,23 @@
+{
+  "name": "Webpify",
+  "id": "com.chaunice.webpify",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "webpify-native": {
+      "path": "ext/webpify-native"
+    }
+  },
+  "appearance": "system",
+  "window": {
+    "title": "Webpify",
+    "defaultSize": {
+      "width": 720,
+      "height": 560
+    },
+    "minSize": {
+      "width": 560,
+      "height": 420
+    }
+  }
+}

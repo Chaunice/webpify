@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, gui-nsh]
   pull_request:
 
 env:
@@ -23,3 +23,32 @@ jobs:
         run: cargo fmt --check
       - if: runner.os == 'Linux'
         run: cargo clippy --locked --all-features --all-targets -- -D warnings
+
+  gui-ext:
+    name: gui-nsh ext crate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: gui-nsh/ext/webpify-native
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui-nsh/ext/webpify-native
+      - run: cargo test --locked
+      - if: runner.os == 'Linux'
+        run: cargo fmt --check
+      - if: runner.os == 'Linux'
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: j178/prek-action@v3.1.2

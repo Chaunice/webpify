@@ -5,6 +5,21 @@ use webp::{Encoder, WebPConfig};
 
 use crate::{CompressionMode, OutputFormat};
 
+/// What one file's conversion produced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConvertedSizes {
+    /// Nothing was written (a dry run only inspects).
+    DryRun,
+    /// Written, and smaller than its input.
+    Written {
+        original_size: u64,
+        compressed_size: u64,
+    },
+    /// The encode grew the file, so it was removed. `would_be` is what it
+    /// measured before deletion, for the report.
+    Skipped { original_size: u64, would_be: u64 },
+}
+
 pub struct ImageConverter {
     quality: f32,
     mode: CompressionMode,
@@ -28,12 +43,15 @@ impl ImageConverter {
         }
     }
 
-    pub fn convert_to_webp(&self, input_path: &Path, output_path: &Path) -> Result<(u64, u64)> {
+    /// Encodes one image. `Skipped` means the result would not have been
+    /// smaller than the input: batch conversion exists to save space, so a
+    /// larger file is written, measured and thrown away rather than kept.
+    pub fn convert_to_webp(&self, input_path: &Path, output_path: &Path) -> Result<ConvertedSizes> {
         let original_size = std::fs::metadata(input_path)?.len();
 
         if self.dry_run {
             self.analyze_conversion(input_path, output_path)?;
-            return Ok((0, 0));
+            return Ok(ConvertedSizes::DryRun);
         }
 
         let img = image::open(input_path)
@@ -52,7 +70,22 @@ impl ImageConverter {
         }
 
         let compressed_size = std::fs::metadata(output_path)?.len();
-        Ok((original_size, compressed_size))
+
+        // A source that is already compressed (WebP to AVIF, say) can grow.
+        // Keeping that file would cost the space this tool exists to save, so
+        // it is removed and reported as skipped instead.
+        if compressed_size >= original_size {
+            let _ = std::fs::remove_file(output_path);
+            return Ok(ConvertedSizes::Skipped {
+                original_size,
+                would_be: compressed_size,
+            });
+        }
+
+        Ok(ConvertedSizes::Written {
+            original_size,
+            compressed_size,
+        })
     }
 
     fn analyze_conversion(&self, input_path: &Path, output_path: &Path) -> Result<()> {
@@ -212,9 +245,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("in.png");
         let output = dir.path().join("out.avif");
-        RgbImage::from_pixel(16, 16, image::Rgb([200, 100, 50]))
-            .save(&input)
-            .unwrap();
+        // Large enough and varied enough that AVIF beats the PNG source: a
+        // tiny flat image grows under AVIF and is now skipped by design.
+        let mut img = RgbImage::new(256, 256);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            let n = ((x / 8 + y / 8) % 2) as u8;
+            *px = image::Rgb([n * 180 + 40, 120 + n * 60, 200 - n * 120]);
+        }
+        img.save(&input).unwrap();
 
         let converter = ImageConverter::new_with_dry_run(
             80,
@@ -222,7 +260,11 @@ mod tests {
             &OutputFormat::Avif,
             false,
         );
-        converter.convert_to_webp(&input, &output).unwrap();
+        let result = converter.convert_to_webp(&input, &output).unwrap();
+        assert!(
+            matches!(result, ConvertedSizes::Written { .. }),
+            "expected a smaller avif, got {result:?}"
+        );
 
         let bytes = std::fs::read(&output).unwrap();
         assert!(bytes.len() > 12, "avif output too small");
@@ -381,12 +423,37 @@ mod tests {
         assert!(original_size > 0);
 
         let out = dir.path().join("out.webp");
-        let (reported_original, reported_compressed) = converter(CompressionMode::Lossy, true)
+        let result = converter(CompressionMode::Lossy, true)
             .convert_to_webp(&input, &out)
             .unwrap();
 
-        assert_eq!((reported_original, reported_compressed), (0, 0));
+        assert_eq!(result, ConvertedSizes::DryRun);
         assert!(!out.exists(), "dry run must not write output");
+    }
+
+    #[test]
+    fn a_grown_output_is_removed_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.png");
+        let output = dir.path().join("out.avif");
+        // A flat 8x8 PNG is smaller than any AVIF of it.
+        RgbImage::from_pixel(8, 8, image::Rgb([9, 9, 9]))
+            .save(&input)
+            .unwrap();
+
+        let converter = ImageConverter::new_with_dry_run(
+            80,
+            &CompressionMode::Lossy,
+            &OutputFormat::Avif,
+            false,
+        );
+        let result = converter.convert_to_webp(&input, &output).unwrap();
+
+        assert!(
+            matches!(result, ConvertedSizes::Skipped { .. }),
+            "expected the grown file to be skipped, got {result:?}"
+        );
+        assert!(!output.exists(), "a grown output must not be left behind");
     }
 
     #[test]
@@ -395,10 +462,17 @@ mod tests {
         let (input, original_size) = write_test_image(dir.path(), "in.png");
 
         let out = dir.path().join("out.webp");
-        let (reported_original, reported_compressed) = converter(CompressionMode::Lossy, false)
+        let result = converter(CompressionMode::Lossy, false)
             .convert_to_webp(&input, &out)
             .unwrap();
 
+        let ConvertedSizes::Written {
+            original_size: reported_original,
+            compressed_size: reported_compressed,
+        } = result
+        else {
+            panic!("expected a written file, got {result:?}");
+        };
         assert_eq!(reported_original, original_size);
         assert_eq!(reported_compressed, std::fs::metadata(&out).unwrap().len());
     }

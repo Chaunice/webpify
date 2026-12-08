@@ -263,9 +263,10 @@ fn main() -> Result<()> {
     // Run conversion
     let report = core.run_with_progress(progress_reporter)?;
 
-    // Generate report if requested
+    // Generate report if requested: the working directory, where the CLI
+    // user is standing.
     if should_generate_report {
-        generate_report(&report, &report_format)?;
+        generate_report(&report, &report_format, std::path::Path::new("."))?;
     }
 
     if !cli.quiet {

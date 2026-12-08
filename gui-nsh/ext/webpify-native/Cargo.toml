@@ -1,0 +1,13 @@
+[package]
+name = "webpify-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.8.1"
+webpify = { path = "../../..", default-features = false }
+walkdir = "2.5"
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "pollster"] }

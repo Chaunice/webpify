@@ -1,0 +1,11 @@
+.nsh/
+target/
+
+# Everything under .fixtures is generated except what the suite reads as input.
+# A blacklist let forty throwaway files in once, so this lists what stays.
+.fixtures/*
+!.fixtures/a.jpg
+!.fixtures/b.png
+!.fixtures/c.jpg
+!.fixtures/webp_only/
+!.fixtures/empty/

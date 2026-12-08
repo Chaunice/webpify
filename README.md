@@ -31,8 +31,10 @@ cd webpify
 cargo build --release
 ```
 
-The binary is `target/release/webpify`. A GUI build is available with
-`cargo build --release --features gui` (binary `webpify-gui`).
+The binary is `target/release/webpify`. The GUI lives in `gui-nsh/` and is
+built with [Native Shell](https://nsh.dev): `cd gui-nsh && nsh run`, or
+`nsh package --target windows`. It renders with the platform's own controls and
+has a headless test suite; see [gui-nsh/README.md](gui-nsh/README.md).
 
 ## Usage
 
@@ -150,6 +152,21 @@ throughput, and per-file errors.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Contributing
+
+Hooks keep generated fixtures, oversized files and credentials out of the
+history. They need [prek](https://github.com/j178/prek), a single binary with
+no Python:
+
+```sh
+curl -LsSf https://github.com/j178/prek/releases/latest/download/prek-installer.sh | sh
+prek install        # once per clone
+prek run --all-files
+```
+
+CI runs the same hooks in the `hooks` job, so a `--no-verify` commit still
+fails there.
 
 ## Acknowledgments
 

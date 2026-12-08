@@ -1,2 +1,6 @@
 /target
 .pi-glla/
+
+# Skills installed into this checkout by an agent tool, not project source.
+.agents/
+skills-lock.json

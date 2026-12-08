@@ -35,8 +35,14 @@ of 100**.
 3. As a free pre-check, `Auto` sends JPEG input straight to lossy — a JPEG can
    never benefit from a lossless re-encode, so the lossless pass would be
    guaranteed waste.
-4. Explicit modes do what they say. `--mode lossless` produces lossless output
-   even when it inflates, because the user asked for it.
+4. ~~Explicit modes do what they say.~~ **Amended:** no mode keeps an output
+   larger than its input. The encoder still runs at the mode asked for; the
+   result is measured, and if it is not smaller the file is removed and the run
+   reports it as skipped. This covers the case the original rule missed: a
+   source that is already compressed (WebP re-encoded to AVIF, for instance)
+   grows under any setting, so "do what the user asked" produced a file that
+   cost the space the tool exists to save. The cost is that a user who wants
+   the AVIF for its compatibility, and not for its size, does not get it.
 
 ## Considered Options
 
