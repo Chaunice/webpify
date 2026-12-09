@@ -72,7 +72,7 @@ pub fn assemble(frontend: FrontendOptions) -> Result<(ConversionOptions, CliSett
     if let Some(profile) = profile {
         apply_profile(&mut options, profile)?;
     }
-    apply_frontend(&mut options, &mut cli, &frontend);
+    apply_frontend(&mut options, &mut cli, &frontend)?;
 
     // AVIF encoding is lossy-only (ravif); reject the combination up front
     // so a batch run fails at start, not after 500 files.
@@ -142,7 +142,7 @@ fn apply_config(
 
     if let Some(compression) = &config.compression {
         if let Some(quality) = compression.quality {
-            options.quality = quality.clamp(0, 100);
+            options.quality = checked_quality(quality)?;
         }
         if let Some(mode) = &compression.mode {
             options.mode = parse_mode(mode)?;
@@ -186,7 +186,7 @@ fn apply_config(
 
 fn apply_profile(options: &mut ConversionOptions, profile: &ProfileConfig) -> Result<()> {
     if let Some(quality) = profile.quality {
-        options.quality = quality.clamp(0, 100);
+        options.quality = checked_quality(quality)?;
     }
     if let Some(mode) = &profile.mode {
         options.mode = parse_mode(mode)?;
@@ -212,7 +212,7 @@ fn apply_frontend(
     options: &mut ConversionOptions,
     cli: &mut CliSettings,
     frontend: &FrontendOptions,
-) {
+) -> Result<()> {
     if !frontend.input_dir.as_os_str().is_empty() {
         options.input_dir = frontend.input_dir.clone();
     }
@@ -220,7 +220,7 @@ fn apply_frontend(
         options.output_dir = Some(output_dir.clone());
     }
     if let Some(quality) = frontend.quality {
-        options.quality = quality.clamp(0, 100);
+        options.quality = checked_quality(quality)?;
     }
     if let Some(mode) = &frontend.mode {
         options.mode = mode.clone();
@@ -269,9 +269,17 @@ fn apply_frontend(
     if let Some(quiet) = frontend.quiet {
         cli.quiet = quiet;
     }
+    Ok(())
 }
 
 /// `0` means "unlimited" in config files (example.config.toml convention).
+fn checked_quality(quality: u8) -> Result<u8> {
+    if quality > 100 {
+        anyhow::bail!("quality {quality} is out of range 0-100");
+    }
+    Ok(quality)
+}
+
 fn normalize_max_size(max_size: u64) -> Option<u64> {
     (max_size > 0).then_some(max_size)
 }
@@ -428,6 +436,17 @@ threads = 8
         assert_eq!(options.threads, Some(2));
         assert_eq!(options.max_size, None);
         assert!(cli.quiet);
+    }
+
+    #[test]
+    fn an_out_of_range_quality_in_a_config_file_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "[compression]\nquality = 150\n").unwrap();
+        let mut fe = base("/in");
+        fe.config_file = Some(path);
+        let err = assemble(fe).expect_err("150 is out of range");
+        assert!(err.to_string().contains("quality"), "error was {err}");
     }
 
     #[test]

@@ -45,6 +45,24 @@ jobs:
       - if: runner.os == 'Linux'
         run: cargo clippy --locked --all-targets -- -D warnings
 
+  gui-tests:
+    name: GUI tests (headless)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gui-nsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui-nsh
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: nsh test
+        run: nsh test ./App.test.tsx --junit junit.xml
+
   hooks:
     runs-on: ubuntu-latest
     steps:
