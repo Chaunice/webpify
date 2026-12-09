@@ -670,8 +670,11 @@ test("a finished run does not move the Advanced toggle", async () => {
   const app = await open("./App.tsx", { width: 900, height: 900 });
   await app.type("id:input-folder", FIXTURE);
   await app.type("id:output-folder", outputDir());
-  const before = app.layout("id:advanced").y;
+  const before = app.layout("id:advanced");
+  expect(before).not.toBeNull();
   await app.press("text:Start");
   await waitForSummary(app);
-  expect(app.layout("id:advanced").y).toBe(before);
+  const after = app.layout("id:advanced");
+  expect(after).not.toBeNull();
+  expect(after!.y).toBe(before!.y);
 });
