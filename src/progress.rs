@@ -50,7 +50,7 @@ impl ConsoleProgressReporter {
                 .template(
                     "{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} ({eta})",
                 )
-                .unwrap()
+                .expect("the progress template is a literal and parses")
                 .progress_chars("#>-"),
         );
 

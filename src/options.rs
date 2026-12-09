@@ -56,11 +56,10 @@ pub fn assemble(frontend: FrontendOptions) -> Result<(ConversionOptions, CliSett
             .and_then(|p| p.get(name))
     });
 
-    if profile.is_none() && frontend.profile.is_some() {
-        anyhow::bail!(
-            "profile {:?} not found in any config file",
-            frontend.profile.as_deref().unwrap()
-        );
+    if profile.is_none()
+        && let Some(name) = frontend.profile.as_deref()
+    {
+        anyhow::bail!("profile {name:?} not found in any config file");
     }
 
     let mut options = ConversionOptions {

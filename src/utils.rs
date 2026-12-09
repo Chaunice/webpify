@@ -78,6 +78,15 @@ impl From<io::Error> for ImageValidationError {
     }
 }
 
+impl std::error::Error for ImageValidationError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::IoError(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
 /// Validate if file is a valid image format with deep header checking
 pub fn is_valid_image_file(path: &Path) -> bool {
     validate_image_file(path).is_ok()

@@ -15,7 +15,7 @@ fn native(registry: &mut Registry) {
     registry.module::<Convert>().module::<Picker>();
 }
 
-#[derive(JsObject, Default, Clone)]
+#[derive(JsObject, Default, Clone, Debug)]
 pub struct Options {
     pub input: String,
     pub output: String,
@@ -32,7 +32,7 @@ pub struct Options {
     pub replace_input: String,
 }
 
-#[derive(JsObject, Default, Clone)]
+#[derive(JsObject, Default, Clone, Debug)]
 pub struct Scan {
     pub files: f64,
     pub bytes: f64,
@@ -43,7 +43,7 @@ pub struct Scan {
     pub sampled: f64,
 }
 
-#[derive(JsObject, Default, Clone)]
+#[derive(JsObject, Default, Clone, Debug)]
 pub struct LogEntry {
     pub path: String,
     pub saved: i32,
@@ -53,7 +53,7 @@ pub struct LogEntry {
     pub error: String,
 }
 
-#[derive(JsObject, Default, Clone)]
+#[derive(JsObject, Default, Clone, Debug)]
 pub struct Progress {
     pub total: f64,
     pub processed: f64,
@@ -137,12 +137,11 @@ struct Run {
 
 impl Run {
     fn publish(&self, edit: impl FnOnce(&mut Progress)) {
-        if let Ok(mut p) = self.progress.lock() {
-            edit(&mut p);
-            p.grown = self.grown.load(Ordering::Relaxed) as f64;
-            p.bytes_before = self.bytes_before.load(Ordering::Relaxed) as f64;
-            p.bytes_after = self.bytes_after.load(Ordering::Relaxed) as f64;
-        }
+        let mut p = self.progress.lock().expect("progress lock poisoned");
+        edit(&mut p);
+        p.grown = self.grown.load(Ordering::Relaxed) as f64;
+        p.bytes_before = self.bytes_before.load(Ordering::Relaxed) as f64;
+        p.bytes_after = self.bytes_after.load(Ordering::Relaxed) as f64;
     }
 }
 
@@ -237,9 +236,7 @@ impl Convert {
             cancelled: AtomicBool::new(false),
             report: Mutex::new(None),
         });
-        if let Ok(mut slot) = current().lock() {
-            *slot = Some(run.clone());
-        }
+        *current().lock().expect("run slot lock poisoned") = Some(run.clone());
 
         let options = to_conversion(&options);
         let reporter = Arc::clone(&run);
@@ -248,10 +245,8 @@ impl Convert {
         drop(blocking(move || {
             let mut core = WebpifyCore::new(options);
             let result = core.run_with_progress(Some(Box::new(RunReporter(reporter.clone()))));
-            if let Ok(report) = &result
-                && let Ok(mut slot) = reporter.report.lock()
-            {
-                *slot = Some(report.clone());
+            if let Ok(report) = &result {
+                *reporter.report.lock().expect("report lock poisoned") = Some(report.clone());
             }
             reporter.publish(|p| {
                 p.done = 1.0;
@@ -307,11 +302,11 @@ impl Convert {
     }
 
     pub fn poll() -> Progress {
-        let slot = current().lock().ok();
-        let Some(run) = slot.as_ref().and_then(|s| s.as_ref().cloned()) else {
+        let slot = current().lock().expect("run slot lock poisoned");
+        let Some(run) = slot.as_ref().cloned() else {
             return Progress::default();
         };
-        let mut p = run.progress.lock().map(|p| p.clone()).unwrap_or_default();
+        let mut p = run.progress.lock().expect("progress lock poisoned").clone();
         // Read the counter at poll time: conversions run in parallel, so the
         // last increment can land after the publish that carried it.
         p.grown = run.grown.load(Ordering::Relaxed) as f64;
@@ -319,10 +314,11 @@ impl Convert {
     }
 
     pub async fn save_report(dir: String, format: String) -> String {
-        let report = current().lock().ok().and_then(|slot| {
-            slot.as_ref()
-                .and_then(|r| r.report.lock().ok().and_then(|g| g.clone()))
-        });
+        let report = current()
+            .lock()
+            .expect("run slot lock poisoned")
+            .as_ref()
+            .and_then(|run| run.report.lock().expect("report lock poisoned").clone());
         let Some(report) = report else {
             return ERR_REPORT_NO_RUN.to_owned();
         };
@@ -343,9 +339,7 @@ impl Convert {
     }
 
     pub fn cancel() {
-        if let Ok(slot) = current().lock()
-            && let Some(run) = slot.as_ref()
-        {
+        if let Some(run) = current().lock().expect("run slot lock poisoned").as_ref() {
             run.cancelled.store(true, Ordering::Relaxed);
         }
     }
@@ -444,15 +438,9 @@ fn to_conversion(o: &Options) -> ConversionOptions {
 }
 
 fn busy() -> bool {
-    current()
-        .lock()
-        .ok()
-        .and_then(|slot| {
-            slot.as_ref()
-                .map(|r| r.progress.lock().ok().map(|p| p.done < 1.0))
-        })
-        .flatten()
-        .unwrap_or(false)
+    let slot = current().lock().expect("run slot lock poisoned");
+    slot.as_ref()
+        .is_some_and(|run| run.progress.lock().expect("progress lock poisoned").done < 1.0)
 }
 
 #[module]
