@@ -9,9 +9,12 @@ is the only place that touches the conversion:
 
 ```text
 App.tsx                        the UI: main path, settings, progress, log
-theme.json                     design tokens (font, radius, colours, light/dark)
+ui/tokens.ts                   spacing, control and icon sizes
+ui/theme.ts                    font stack, colour and light/dark selection
+ui/palette.ts                  the colour values theme.ts picks from
 ext/webpify-native/src/lib.rs  Convert (start / scan / poll / cancel), Picker
-webpify (../../src)            the library this crate depends on, path = ../..
+../src                         the webpify library this crate depends on
+nsh.json                       app id, window size, the native module dependency
 ```
 
 ## Running it
@@ -23,7 +26,7 @@ nsh check                 # type-check TSX against the Rust declarations
 ```
 
 The first build compiles the NSH runtime and takes a few minutes; after that a
-change is under a second, and the 43 tests run in about 12. Run them here rather
+change is under a second and the suite runs in about twelve. Run them here rather
 than waiting on CI: a cold CI run spends 12 minutes compiling before the tests
 start. The `gui-tests` job is there for pull requests and `workflow_dispatch`,
 not for every push.
