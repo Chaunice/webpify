@@ -17,6 +17,7 @@ Batch image → WebP converter. Rust library + two frontends: the CLI binary (`m
 - Config files are a CLI workflow; the GUI exposes every option directly and has no config-file fields (ADR-0001). The GUI never had one — that is a decision, not a gap.
 - `prescan` was a no-op option (streaming scan never existed) — removed entirely rather than kept as dead surface.
 - `0` values in config files mean "unlimited" (`max_size`) or "all cores" (`threads`), per `example.config.toml`/`profiles.toml` convention.
+- Peak memory is `threads x pixels`, about 100 MB per worker per 10 megapixels, and is deliberately not capped in code (ADR-0007). Thread count is the wrong lever for AVIF: ravif already parallelises inside one encode.
 - Unknown profile names and invalid config values error loudly — never silently ignored.
 - Lossy is the default mode (ADR-0004). A lossless default made every JPEG larger than its input, so lossless is now an explicit request.
 - Nothing invents an encoded size. A dry run reports which files and what sizes go *in*, never a predicted size out, and the GUI's "Count files" may additionally show a saving measured by encoding a sample (ADR-0006). The line is measured versus invented: a hardcoded factor is banned, a sampled encode is allowed and marked `≈`.

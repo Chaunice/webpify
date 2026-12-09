@@ -6,7 +6,7 @@ formatting, and report generation.
 
 ## Features
 
-- Parallel conversion with configurable thread count (defaults to all cores)
+- Parallel conversion with configurable thread count (defaults to all cores; see [Memory and threads](#memory-and-threads))
 - Lossy (default), lossless, and auto compression modes (`auto` never produces
   a file larger than its input)
 - WebP or AVIF output
@@ -90,6 +90,27 @@ Options:
   -h, --help                           Print help
   -V, --version                        Print version
 ```
+
+## Memory and threads
+
+Each worker holds one decoded image plus its encode buffers, so peak memory
+grows with `threads x pixels`, not with file size. Measured on 100 photos of
+2587x4096:
+
+| threads | time | peak RSS |
+| --: | --: | --: |
+| 4 | 18.4s | 415 MB |
+| 8 | 10.8s | 824 MB |
+| 20 | 6.6s | 2.1 GB |
+
+That is roughly 100 MB per worker per 10 megapixels. A batch of ordinary phone
+photos at the default (all cores) stays around a gigabyte; a batch of 50
+megapixel originals at 20 threads would need ten. Lower `-t` if the machine is
+short on memory - 8 threads reaches about 60% of the maximum speed for 40% of
+the memory.
+
+`image` refuses a decode past 512 MiB, so a very large original fails as a
+normal conversion error rather than exhausting memory.
 
 ## Configuration
 
