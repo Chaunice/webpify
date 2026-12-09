@@ -261,6 +261,7 @@ test("an existing output is only skipped while Overwrite is off", async () => {
 test("the size filter decides which files a run sees", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
   // The fixture is 37 kB, 32 kB and 14 kB: 35 kB keeps only a.jpg.
   await app.press("text:Advanced");
   await app.waitFor("id:min-size");
@@ -276,8 +277,7 @@ test("the size filter decides which files a run sees", async () => {
 test("counting files says roughly how much space it would save", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
-  await app.press("text:Count files");
-  await app.waitFor("id:scan-result");
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
   const texts = app.texts();
   const line = texts.find((t) => t.includes("files ·")) ?? "";
   expect(line).toContain("≈");
@@ -289,7 +289,6 @@ test("counting files leaves the folder alone", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
   await app.type("id:output-folder", out);
-  await app.press("label:Count files");
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   expect(app.texts().join("\n")).toMatch(/3 files/);
   // Nothing was written: a count is not a run.
@@ -418,6 +417,9 @@ test("an encode that would grow the file is skipped, not written", async () => {
   const text = await waitForSummary(app);
   expect(text).toMatch(/0 of 3 converted/);
   expect(text).toMatch(/3 skipped: converting them would make them bigger/);
+  // A run that wrote nothing must not read as a green 0% success.
+  expect(text).toContain("nothing written");
+  expect(text).toContain("Every file would have grown, so none was written.");
 });
 
 test("the log keeps one height, so a run never reflows the page", async () => {
@@ -450,7 +452,6 @@ test("counting a folder of only webp says so", async () => {
   // whenever the count was zero. It now always answers.
   const app = await open("./App.tsx", { width: 900, height: 900 });
   await app.type("id:input-folder", ALL_WEBP);
-  await app.press("text:Count files");
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   const shown = app.texts().join("\n");
   expect(shown).toMatch(/already WebP/);
@@ -460,7 +461,6 @@ test("counting a folder of only webp says so", async () => {
 test("an empty folder is answered too", async () => {
   const app = await open("./App.tsx", { width: 900, height: 900 });
   await app.type("id:input-folder", EMPTY);
-  await app.press("text:Count files");
   await app.waitFor("id:scan-result", { timeout: 10_000 });
   expect(app.texts().join("\n")).toMatch(/no files in it/);
 });
@@ -587,4 +587,78 @@ test("the output format can be switched to AVIF", async () => {
 
   const files = await app.texts();
   expect(files.join("\n")).toMatch(/already WebP|would make them bigger|0 of 3/);
+});
+
+test("choosing a folder counts it without a second press", async () => {
+  // The press was only there because the app could not know a path had settled.
+  // It can: the count arrives on its own once the path stops changing.
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
+  expect(app.texts().some((t) => t.includes("3 files"))).toBe(true);
+});
+
+test("before a folder is chosen, the line says what the app does", async () => {
+  const app = await open("./App.tsx");
+  expect(app.texts().some((t) => t.includes("keeping only the results that are smaller"))).toBe(true);
+});
+
+test("changing where the output goes keeps the count", async () => {
+  // The estimate is measured in a scratch folder, so the destination does not
+  // invalidate it. Resetting on every setting threw away a count that was still
+  // right, and typing a destination cancelled the count in flight.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", FIXTURE);
+  await app.waitFor("id:scan-result", { timeout: 10_000 });
+  await app.type("id:output-folder", outputDir());
+  expect(app.texts().some((t) => t.includes("3 files"))).toBe(true);
+});
+
+test("the Advanced toggle says how far the settings are from the defaults", async () => {
+  // Collapsed settings are invisible state. The toggle carries it instead of
+  // asking you to open the panel to remember what you changed.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  expect(app.texts()).not.toContain("1 changed");
+  await app.press("text:Advanced");
+  await app.waitFor("text:AVIF");
+  await app.press("text:AVIF");
+  expect(app.texts()).toContain("1 changed");
+});
+
+test("AVIF takes Lossless out, because AVIF is lossy only", async () => {
+  // The pair is invalid and used to reach the run, which failed with a banner.
+  // Choosing a format that cannot carry Lossless now clears it in one step.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.press("id:quality-lossless");
+  expect(app.texts()).toContain("No quality lost. A result that would be bigger is not written.");
+  await app.press("text:Advanced");
+  await app.waitFor("text:AVIF");
+  await app.press("text:AVIF");
+  expect(app.texts()).toContain("AVIF is lossy only, so Lossless is unavailable.");
+});
+
+test("the keyboard starts a run", async () => {
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", outputDir());
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:Converting", { timeout: 5_000 });
+  await settle(app);
+  expect(app.texts().some((t) => t.includes("of 3 converted"))).toBe(true);
+});
+
+test("stopping a run says it was stopped, not that it finished", async () => {
+  // Stop used to only stop the polling: the worker kept converting every
+  // remaining file, and Start was refused with "a conversion is already
+  // running" until it drained. The reporter now answers should_stop, so the
+  // run abandons what is left and the card says so.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", outputDir());
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:Converting", { timeout: 5_000 });
+  await app.keyboard.press("escape");
+  await settle(app);
+  const text = app.texts().join("\n");
+  expect(text).toMatch(/Stopped after \d+ of 3/);
 });

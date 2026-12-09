@@ -187,6 +187,10 @@ impl ProgressReporter for RunReporter {
         self.0.grown.fetch_add(1, Ordering::Relaxed);
     }
 
+    fn should_stop(&self) -> bool {
+        self.0.cancelled.load(Ordering::Relaxed)
+    }
+
     fn report_error(&self, file_path: &str, error: &str) {
         self.0.publish(|p| {
             let reason = error.to_string();

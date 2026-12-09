@@ -23,6 +23,61 @@ import * as glyph from "./ui/icons";
 
 const PRESETS = [65, 80, 90];
 
+const DEFAULTS: Options = {
+  input: "",
+  output: "",
+  quality: 80,
+  lossless: false,
+  format: "webp",
+  formats: "",
+  minSize: 0,
+  maxSize: 0,
+  overwrite: false,
+  preserveStructure: true,
+  reencodeWebp: false,
+  threads: 0,
+  replaceInput: "off",
+};
+
+function qualityHint(s: Options): string {
+  if (s.format === "avif") return "AVIF is lossy only, so Lossless is unavailable.";
+  if (s.lossless) return "No quality lost. A result that would be bigger is not written.";
+  if (s.quality >= 90) return "Closest to the original. Saves least.";
+  if (s.quality >= 80) return "Balanced. The default.";
+  return "Smallest files. Fine detail goes soft on photos.";
+}
+
+const ADVANCED_KEYS = [
+  "format",
+  "formats",
+  "minSize",
+  "maxSize",
+  "overwrite",
+  "preserveStructure",
+  "reencodeWebp",
+  "threads",
+  "replaceInput",
+] as const;
+
+const AFFECTS_SCAN: readonly string[] = [
+  "input",
+  "quality",
+  "lossless",
+  "format",
+  "formats",
+  "minSize",
+  "maxSize",
+  "reencodeWebp",
+];
+
+function changedSettings(s: Options): number {
+  return ADVANCED_KEYS.filter((key) => s[key] !== DEFAULTS[key]).length;
+}
+
+function freshScan(): Scan {
+  return { files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 };
+}
+
 /** The log scrolls in a box of this height, so more files never reflow the page. */
 const empty: Progress = {
   total: 0,
@@ -80,32 +135,36 @@ function shortPath(path: string): string {
 
 function App() {
   const c = colors();
-  const settings = signal<Options>({
-    input: "",
-    output: "",
-    quality: 80,
-    lossless: false,
-    format: "webp",
-    formats: "",
-    minSize: 0,
-    maxSize: 0,
-    overwrite: false,
-    preserveStructure: true,
-    reencodeWebp: false,
-    threads: 0,
-    replaceInput: "off",
-  });
+  const settings = signal<Options>({ ...DEFAULTS });
   const running = signal(false);
+  const stopping = signal(false);
+  const stopped = signal(false);
+  const counting = signal(false);
   const progress = signal<Progress>(empty);
   const started = signal(false);
-  const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
+  const scan = signal<Scan>(freshScan());
   const reportPath = signal("");
   const reportError = signal("");
   const advancedPanel = persistedFlag("webpify.advanced");
 
+  function unstale() {
+    unscheduleScan();
+    scan.set(freshScan());
+  }
+
   function set<K extends keyof Options>(key: K, value: Options[K]) {
     settings.update((s) => ({ ...s, [key]: value }));
-    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
+    if (AFFECTS_SCAN.includes(key)) unstale();
+  }
+
+  function chooseQuality(quality: number) {
+    settings.update((s) => ({ ...s, quality, lossless: false }));
+    unstale();
+  }
+
+  function chooseFormat(format: string) {
+    settings.update((s) => ({ ...s, format, lossless: format === "avif" ? false : s.lossless }));
+    unstale();
   }
 
   async function chooseReplacement(mode: string) {
@@ -124,9 +183,49 @@ function App() {
     set("replaceInput", mode);
   }
 
-  function chooseQuality(quality: number) {
-    settings.update((s) => ({ ...s, quality, lossless: false }));
-    scan.set({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
+  let scanTimer: ReturnType<typeof setTimeout> | undefined;
+  let scanTicket = 0;
+
+  function unscheduleScan() {
+    if (scanTimer !== undefined) clearTimeout(scanTimer);
+    scanTimer = undefined;
+  }
+
+  async function scanNow() {
+    unscheduleScan();
+    const asked = settings().input;
+    if (!asked || running()) return;
+    const ticket = ++scanTicket;
+    counting.set(true);
+    const answer = await Convert.scan(settings()).catch(() => null);
+    if (ticket !== scanTicket) return;
+    counting.set(false);
+    if (answer && settings().input === asked) scan.set(answer);
+  }
+
+  function scheduleScan() {
+    unscheduleScan();
+    scanTimer = setTimeout(() => {
+      scanTimer = undefined;
+      void scanNow();
+    }, 250);
+  }
+
+  async function pickFolder(which: "input" | "output") {
+    const path = await Picker.folder().catch(() => "");
+    if (!path) return;
+    if (which === "input") dropTo(path);
+    else set("output", path);
+  }
+
+  function dropTo(path: string) {
+    set("input", path);
+    void scanNow();
+  }
+
+  function typeInput(path: string) {
+    set("input", path);
+    scheduleScan();
   }
 
   let poller: ReturnType<typeof setInterval> | undefined;
@@ -145,6 +244,8 @@ function App() {
     }
     started.set(true);
     running.set(true);
+    stopping.set(false);
+    stopped.set(false);
     reportPath.set("");
     reportError.set("");
     progress.set(Convert.poll());
@@ -153,27 +254,45 @@ function App() {
       progress.set(next);
       if (next.done >= 1 || next.error) {
         running.set(false);
+        stopping.set(false);
         stopPolling();
       }
     }, 150);
   }
 
-  async function preview() {
-    scan.set(await Convert.scan(settings()));
+  function stop() {
+    Convert.cancel();
+    stopping.set(true);
+    stopped.set(true);
   }
 
   const done = () => progress().done >= 1 && !progress().error;
-  const counted = () => scan().files > 0 || scan().note !== "" || scan().error !== "";
 
-  effect(() =>
-    keymap.bind(
+  effect(() => {
+    const commands = keymap.bind(
+      {
+        "mod+enter": () => void (running() ? stop() : start()),
+        "mod+o": () => void pickFolder("input"),
+        "mod+shift+o": () => void pickFolder("output"),
+        "mod+r": () => void scanNow(),
+        escape: () => {
+          if (running() && !stopping()) stop();
+        },
+      },
+      { when: "always" },
+    );
+    const zooming = keymap.bind(
       {
         "mod+=": () => cycleZoom(),
         "mod+-": () => cycleZoomBack(),
       },
       { when: "notEditing" },
-    ),
-  );
+    );
+    return () => {
+      commands();
+      zooming();
+    };
+  });
 
   return (
     <Window id="main" defaultSize={initialSize()}>
@@ -181,9 +300,8 @@ function App() {
         testID="root"
         style={{ flex: 1, backgroundColor: c.canvas }}
         onFileDrop={(e) => {
-          const paths = e.uris.map(fromFileUrl);
-          const folder = folderOf(paths);
-          if (folder) set("input", folder);
+          const folder = folderOf(e.uris.map(fromFileUrl));
+          if (folder) dropTo(folder);
         }}
         onWheel={(e) => {
           if (e.modifiers.control) {
@@ -191,19 +309,22 @@ function App() {
           }
         }}
       >
-        <Header progress={progress()} scan={scan()} chosen={!!settings().input} />
-        <Bar running={running()} finished={done()} percent={percent(progress())} />
+        <Header progress={progress()}  />
+        <Bar running={running()} finished={done()} stopped={stopped()} percent={percent(progress())} />
 
         <Scroll style={{ flex: 1 }}>
-          <View style={{ padding: space[16], gap: space[12] }}>
+          <View style={{ padding: space[16], gap: space[12], paddingBottom: 0 }}>
             <FormField label="Source folder">
               <PathRow
                 testID="input-folder"
                 icon={glyph.folder}
                 value={settings().input}
                 placeholder="No folder chosen"
+                shortcut={keymap.label("mod+o")}
                 disabled={running()}
-                onPick={(path) => set("input", path)}
+                onPick={typeInput}
+                onBrowse={() => void pickFolder("input")}
+                onSubmit={() => void scanNow()}
               />
             </FormField>
 
@@ -213,18 +334,18 @@ function App() {
                 icon={glyph.folderOpen}
                 value={settings().output}
                 placeholder={settings().input ? "webp_output" : "Next to the source"}
+                shortcut={keymap.label("mod+shift+o")}
                 disabled={running()}
                 onPick={(path) => set("output", path)}
+                onBrowse={() => void pickFolder("output")}
               />
             </FormField>
 
-            <FormField
-              label="Quality"
-              hint={settings().lossless ? "Lossless: -q sets compression effort, not quality." : undefined}
-            >
+            <FormField label="Quality" hint={qualityHint(settings())}>
               <Segmented
                 value={settings().lossless ? "lossless" : settings().quality}
                 disabled={running()}
+                isDisabled={(value) => value === "lossless" && settings().format === "avif"}
                 onChange={(value: number | string) =>
                   value === "lossless" ? set("lossless", true) : chooseQuality(value as number)
                 }
@@ -242,75 +363,89 @@ function App() {
             <View style={{ ...row, gap: space[8] }}>
               <Button
                 testID="start"
-                label={running() ? "Converting" : "Start"}
+                label={running() ? (stopping() ? "Stopping" : "Converting") : "Start"}
                 icon={running() ? glyph.stop : glyph.play}
                 tone="primary"
                 disabled={!settings().input || running()}
                 onPress={() => void start()}
                 size={control.lg}
+                tooltip={"Start  (" + keymap.label("mod+enter") + ")"}
                 style={{ flex: 1 }}
               />
               <Button
+                testID="stop"
                 label="Stop"
                 icon={glyph.x}
                 size={control.lg}
-                disabled={!running()}
-                onPress={() => {
-                  Convert.cancel();
-                  running.set(false);
-                  stopPolling();
-                }}
+                tooltip="Stop after the files already encoding  (Esc)"
+                disabled={!running() || stopping()}
+                onPress={stop}
               />
               <Button
+                testID="recount"
                 label="Count files"
                 icon={glyph.list}
                 size={control.lg}
-                disabled={!settings().input || running()}
-                onPress={() => void preview()}
+                tooltip={"Count and estimate the saving  (" + keymap.label("mod+r") + ")"}
+                disabled={!settings().input || running() || counting()}
+                busy={counting()}
+                onPress={() => void scanNow()}
               />
             </View>
 
-            <If when={counted()}>
-              <View testID="scan-result" style={{ ...row, gap: space[8], flexWrap: "wrap" }}>
-                <If when={scan().files > 0}>
-                  <Label variant="small" tone="mutedInk">
-                    {`${scan().files} files · ${formatBytes(scan().bytes)}` +
-                      (scan().estimatedSaved > 0
-                        ? ` ≈ save ${formatBytes(scan().estimatedSaved)} from ${scan().sampled} sampled`
-                        : "")}
-                  </Label>
-                </If>
-                <If when={scan().files > 0 && scan().skipped > 0}>
-                  <Label variant="small" tone="faint">
-                    {`· ${scan().skipped} skipped`}
-                  </Label>
-                </If>
-                <If when={!!scan().note}>
-                  <Label variant="small" tone="faint">
-                    {scan().note}
-                  </Label>
-                </If>
-              </View>
-            </If>
+            <Status
+              counting={counting()}
+              scan={scan()}
+              hasInput={!!settings().input}
+              running={running()}
+            />
 
-            <If when={reportError()}>
-              <Banner text={reportError()} />
-            </If>
+            <View style={{ ...row, gap: space[8], alignSelf: "flex-start" }}>
+              <Button
+                testID="advanced"
+                label="Advanced"
+                icon={advancedPanel.get() ? glyph.caretDown : glyph.caretRight}
+                tone="ghost"
+                expanded={advancedPanel.get()}
+                onPress={() => {
+                  foldNext();
+                  advancedPanel.set(!advancedPanel.get());
+                }}
+              />
+              <If when={changedSettings(settings()) > 0}>
+                <Label variant="caption" tone="faint">
+                  {changedSettings(settings()) + " changed"}
+                </Label>
+              </If>
+            </View>
+          </View>
+
+          <If when={advancedPanel.get()}>
+            <Settings
+              settings={settings()}
+              disabled={running()}
+              set={(key, value) => set(key, value)}
+              setFormat={chooseFormat}
+              confirmReplacement={(mode) => void chooseReplacement(mode)}
+            />
+          </If>
+
+          <View style={{ padding: space[16], gap: space[12] }}>
             <If when={progress().error}>
               <Banner text={progress().error} />
-            </If>
-            <If when={scan().error}>
-              <Banner text={scan().error} />
             </If>
 
             <If when={started() && (progress().total > 0 || progress().done >= 1)}>
               <Result
                 progress={progress()}
                 finished={done()}
+                stopped={stopped()}
                 onSave={(format) =>
                   void Convert.saveReport(settings().output || settings().input, format).then((result) => {
                     reportPath.set(result.startsWith("!") ? "" : result);
-                    reportError.set(result.startsWith("!") ? result.replace(/^!failed: |^!no run$/, "Couldn't save the report") : "");
+                    reportError.set(
+                      result.startsWith("!") ? result.replace(/^!failed: |^!no run$/, "Couldn't save the report") : "",
+                    );
                   })
                 }
               />
@@ -330,37 +465,81 @@ function App() {
               </View>
             </If>
 
+            <If when={reportError()}>
+              <Banner text={reportError()} />
+            </If>
+
             <If when={started() && progress().log.length > 0}>
               <LogPanel log={progress().log} />
             </If>
-
-            <Button
-              label="Advanced"
-              icon={advancedPanel.get() ? glyph.caretDown : glyph.caretRight}
-              tone="ghost"
-              onPress={() => {
-                foldNext();
-                advancedPanel.set(!advancedPanel.get());
-              }}
-              style={{ alignSelf: "flex-start" }}
-            />
           </View>
-
-          <If when={advancedPanel.get()}>
-            <Settings
-              settings={settings()}
-              disabled={running()}
-              set={(key, value) => set(key, value)}
-              confirmReplacement={(mode) => void chooseReplacement(mode)}
-            />
-          </If>
         </Scroll>
       </View>
     </Window>
   );
 }
 
-function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
+function Status(props: { counting: boolean; scan: Scan; hasInput: boolean; running: boolean }) {
+  const answered = () => props.scan.files > 0 || !!props.scan.note;
+  const quiet = () => !props.counting && !props.scan.error && !answered();
+  return (
+    <View style={{ minHeight: space[16] }}>
+      <If when={!props.running}>
+        <View testID="scan-counting" style={{ ...row, gap: space[8] }}>
+          <If when={props.counting}>
+            <Label variant="small" tone="muted">
+              Counting files and measuring a sample...
+            </Label>
+          </If>
+        </View>
+
+        <View testID="scan-error" style={{ ...row, gap: space[8] }}>
+          <If when={!props.counting && !!props.scan.error}>
+            <Icon name={glyph.warning} size={icon.sm} tone="red" />
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <Label variant="small" tone="red">
+                {props.scan.error}
+              </Label>
+            </View>
+          </If>
+        </View>
+
+        <View testID="scan-result" style={{ ...row, gap: space[8], flexWrap: "wrap" }}>
+          <If when={!props.counting && !props.scan.error && answered()}>
+            <If when={props.scan.files > 0}>
+              <Label variant="small" tone="mutedInk">
+                {`${props.scan.files} files \u00b7 ${formatBytes(props.scan.bytes)}` +
+                  (props.scan.estimatedSaved > 0
+                    ? ` \u2248 save ${formatBytes(props.scan.estimatedSaved)} from ${props.scan.sampled} sampled`
+                    : "")}
+              </Label>
+            </If>
+            <If when={props.scan.files > 0 && props.scan.skipped > 0}>
+              <Label variant="small" tone="faint">
+                {`\u00b7 ${props.scan.skipped} skipped`}
+              </Label>
+            </If>
+            <If when={!!props.scan.note}>
+              <Label variant="small" tone="faint">
+                {props.scan.note}
+              </Label>
+            </If>
+          </If>
+        </View>
+
+        <View testID="scan-empty" style={{ ...row, gap: space[8] }}>
+          <If when={quiet() && !props.hasInput}>
+            <Label variant="small" tone="faint">
+              Converts a folder of images to WebP, keeping only the results that are smaller.
+            </Label>
+          </If>
+        </View>
+      </If>
+    </View>
+  );
+}
+
+function Header(props: { progress: Progress }) {
   const c = colors();
   return (
     <View
@@ -385,13 +564,6 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
         <Label variant="caption" tone="muted">
           {props.progress.processed + "/" + props.progress.total}
         </Label>
-      </If>
-      <If when={!props.chosen && props.progress.total === 0}>
-        <View style={{ flexShrink: 1, minWidth: 0 }}>
-          <Label variant="caption" tone="faint" lines={1}>
-            Choose a folder to begin
-          </Label>
-        </View>
       </If>
       <View style={{ ...row, gap: space[4], marginLeft: space[8], flexShrink: 0 }}>
         <Button
@@ -422,15 +594,22 @@ function Header(props: { progress: Progress; scan: Scan; chosen: boolean }) {
   );
 }
 
-function Bar(props: { running: boolean; finished: boolean; percent: number }) {
+function Bar(props: { running: boolean; finished: boolean; stopped: boolean; percent: number }) {
   const c = colors();
+  const fill = () => (props.stopped ? c.warning : c.green);
   return (
     <View style={{ height: space[2], backgroundColor: props.running ? c.border : "transparent", flexShrink: 0 }}>
       <If when={props.running}>
         <View style={{ height: space[2], width: (props.percent + "%") as any, backgroundColor: c.ink }} />
       </If>
-      <If when={!props.running && props.finished}>
-        <View style={{ height: space[2], width: "100%" as any, backgroundColor: c.green }} />
+      <If when={!props.running && (props.finished || props.stopped)}>
+        <View
+          style={{
+            height: space[2],
+            width: ((props.stopped ? props.percent : 100) + "%") as any,
+            backgroundColor: fill(),
+          }}
+        />
       </If>
     </View>
   );
@@ -441,8 +620,11 @@ function PathRow(props: {
   icon: string;
   value: string;
   placeholder?: string;
+  shortcut?: string;
   disabled?: boolean;
   onPick: (path: string) => void;
+  onBrowse: () => void;
+  onSubmit?: () => void;
 }) {
   return (
     <View style={{ ...row, gap: space[8] }}>
@@ -455,13 +637,15 @@ function PathRow(props: {
           compact
           readonly={props.disabled}
           onChange={(value) => props.onPick(value)}
+          onSubmit={props.onSubmit}
         />
       </View>
       <Button
         label="Browse"
         icon={props.icon}
         disabled={props.disabled}
-        onPress={() => void Picker.folder().then((path) => path && props.onPick(path))}
+        tooltip={props.shortcut ? "Browse  (" + props.shortcut + ")" : undefined}
+        onPress={props.onBrowse}
       />
     </View>
   );
@@ -489,24 +673,34 @@ function Banner(props: { text: string }) {
   );
 }
 
-function Result(props: { progress: Progress; finished: boolean; onSave: (format: string) => void }) {
+function Result(props: {
+  progress: Progress;
+  finished: boolean;
+  stopped: boolean;
+  onSave: (format: string) => void;
+}) {
+  const wrote = () => props.progress.bytesAfter > 0;
+  const tone = () => (!props.finished ? "ink" : wrote() ? "green" : "warningInk");
+  const caption = () => (!props.finished ? "progress" : wrote() ? "smaller" : "nothing written");
   return (
     <Card padding={space[16]} gap={space[8]} surface="surface">
       <View style={{ ...row, gap: space[8] }}>
-        <Label variant="display" weight={weight.strong} tone={props.finished ? "green" : "ink"}>
+        <Label variant="display" weight={weight.strong} tone={tone()}>
           {(props.finished ? savingPercent(props.progress) : percent(props.progress)) + "%"}
         </Label>
-        <View style={{ paddingBottom: space[4] }}>
+        <View style={{ paddingBottom: space[4], gap: space[2] }}>
           <Label variant="caption" tone="muted">
-            {props.finished ? "smaller" : "progress"}
+            {caption()}
           </Label>
           <Label variant="small" tone="mutedInk">
-            {props.progress.processed + " of " + props.progress.total + " converted"}
+            {props.stopped
+              ? `Stopped after ${props.progress.processed} of ${props.progress.total}`
+              : props.progress.processed + " of " + props.progress.total + " converted"}
           </Label>
           <If when={props.progress.bytesBefore > 0}>
             <Label variant="small" tone="mutedInk" mono>
               {formatBytes(props.progress.bytesBefore) +
-                " → " +
+                " \u2192 " +
                 formatBytes(props.progress.bytesAfter) +
                 "  saved " +
                 formatBytes(savedBytes(props.progress))}
@@ -515,6 +709,11 @@ function Result(props: { progress: Progress; finished: boolean; onSave: (format:
           <If when={props.progress.elapsedMs > 0}>
             <Label variant="caption" tone="faint" mono>
               {"in " + (props.progress.elapsedMs / 1000).toFixed(1) + " s"}
+            </Label>
+          </If>
+          <If when={props.finished && !wrote()}>
+            <Label variant="small" tone="warningInk">
+              Every file would have grown, so none was written.
             </Label>
           </If>
           <If when={props.progress.grown > 0}>
@@ -630,6 +829,7 @@ function Settings(props: {
   settings: Options;
   disabled?: boolean;
   set: <K extends keyof Options>(key: K, value: Options[K]) => void;
+  setFormat: (format: string) => void;
   confirmReplacement: (mode: string) => void;
 }) {
   const s = () => props.settings;
@@ -644,13 +844,13 @@ function Settings(props: {
               label="WebP"
               selected={s().format === "webp"}
               disabled={props.disabled}
-              onPress={() => props.set("format", "webp")}
+              onPress={() => props.setFormat("webp")}
             />
             <Chip
               label="AVIF"
               selected={s().format === "avif"}
               disabled={props.disabled}
-              onPress={() => props.set("format", "avif")}
+              onPress={() => props.setFormat("avif")}
             />
           </View>
         }

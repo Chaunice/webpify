@@ -15,8 +15,10 @@ export function Segmented<T>(props: {
   segments: Segment<T>[];
   value: T;
   disabled?: boolean;
+  isDisabled?: (value: T) => boolean;
   onChange: (value: T) => void;
 }) {
+  const off = (value: T) => Boolean(props.disabled) || Boolean(props.isDisabled?.(value));
   const c = colors();
   const chosen = (value: T) => props.value === value;
   return (
@@ -41,16 +43,16 @@ export function Segmented<T>(props: {
             <Toggle
               testID={segment.testID}
               pressed={chosen(segment.value)}
-              disabled={props.disabled}
+              disabled={off(segment.value)}
               accessibilityLabel={segment.label}
               onChange={() => props.onChange(segment.value)}
-              hoverStyle={chosen(segment.value) ? undefined : { backgroundColor: c.selectedSoft }}
+              hoverStyle={chosen(segment.value) || off(segment.value) ? undefined : { backgroundColor: c.selectedSoft }}
               style={{
                 height: control.sm * zoom(),
                 justifyContent: "center",
                 paddingHorizontal: space[8],
                 backgroundColor: chosen(segment.value) ? c.selected : c.canvas,
-                opacity: props.disabled ? opacity.disabled : 1,
+                opacity: off(segment.value) ? opacity.disabled : 1,
               }}
             >
               <Label

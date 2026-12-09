@@ -151,6 +151,12 @@ impl WebpifyCore {
         }
 
         files.par_iter().for_each(|file| {
+            if progress_reporter
+                .as_ref()
+                .is_some_and(|reporter| reporter.should_stop())
+            {
+                return;
+            }
             let input_path = &file.path;
             let result = self.process_single_file(&converter, input_path, output_dir);
 
@@ -365,6 +371,33 @@ mod tests {
             total += std::fs::metadata(&path).unwrap().len();
         }
         total
+    }
+
+    #[test]
+    fn a_reporter_that_asks_to_stop_abandons_the_rest() {
+        use crate::progress::ProgressReporter;
+
+        struct Stopper;
+        impl ProgressReporter for Stopper {
+            fn set_total_files(&self, _total: usize) {}
+            fn update_progress(&self, _processed: usize, _failed: usize) {}
+            fn should_stop(&self) -> bool {
+                true
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in");
+        let output = dir.path().join("out");
+        std::fs::create_dir_all(&input).unwrap();
+        write_images(&input, 3);
+
+        let mut core = WebpifyCore::new(options_for(&input, &output));
+        let report = core.run_with_progress(Some(Box::new(Stopper))).unwrap();
+
+        assert_eq!(report.total_files, 3);
+        assert_eq!(report.processed_files, 0);
+        assert!(!output.join("img0.webp").exists());
     }
 
     #[test]
