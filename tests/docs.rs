@@ -93,3 +93,56 @@ fn every_path_in_the_gui_file_map_exists() {
 
     assert!(checked >= 3, "the file map parsed only {checked} paths");
 }
+
+/// A doc that names a file which no longer exists is a dead end for whoever
+/// follows it. The map test above covers the GUI's; this covers every markdown
+/// file named anywhere, so a rename cannot leave a reference behind.
+#[test]
+fn every_markdown_file_a_doc_names_exists() {
+    const SKIP: [&str; 6] = [
+        "target",
+        ".git",
+        ".agents",
+        ".pi-glla",
+        "node_modules",
+        ".fixtures",
+    ];
+
+    fn collect(dir: &Path, found: &mut BTreeSet<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if !SKIP.contains(&name.as_str()) {
+                    collect(&path, found);
+                }
+            } else if name.ends_with(".md") {
+                found.insert(name);
+            }
+        }
+    }
+
+    let mut existing = BTreeSet::new();
+    collect(Path::new(ROOT), &mut existing);
+
+    let mut dangling = Vec::new();
+    for doc in &existing.clone() {
+        let path = Path::new(ROOT).join(doc);
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for word in text.split(|c: char| c.is_whitespace() || "`()[]<>".contains(c)) {
+            let word = word.trim_end_matches(|c: char| ",.;:".contains(c));
+            let name = word.rsplit('/').next().unwrap_or(word);
+            if name.ends_with(".md") && name.len() > 3 && !existing.contains(name) {
+                dangling.push(format!("{doc} -> {word}"));
+            }
+        }
+    }
+
+    assert!(
+        dangling.is_empty(),
+        "docs point at markdown files that do not exist: {dangling:?}"
+    );
+}

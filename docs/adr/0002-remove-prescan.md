@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-08-14
-- Related: `src/discovery.rs`, `CONTEXT.md` (FileDiscovery)
+- Related: `src/discovery.rs`
 
 ## Context
 

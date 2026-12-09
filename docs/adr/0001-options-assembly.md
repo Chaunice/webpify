@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-08-14
-- Related: `src/options.rs`, `CONTEXT.md` (OptionsAssembly)
+- Related: `src/options.rs`
 
 ## Context
 

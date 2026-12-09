@@ -1,5 +1,6 @@
-//! What the Webpify UI reaches in Rust: the conversion itself, and the
-//! A conversion runs on the runtime's blocking threads, so the window keeps
+//! What the Webpify UI reaches in Rust: the conversion itself, and the folder
+//! picker. A run goes to the runtime's blocking threads, so the window keeps
+//! painting while it happens.
 use nsh_core::prelude::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -537,5 +538,42 @@ mod tests {
         let mut opts = discovery();
         opts.reencode_webp = true;
         assert_eq!(discover_files(dir.path(), &opts).unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod gui_contract {
+    /// ADR-0001 made config files a CLI-only workflow and the GUI form the only
+    /// way to set an option. A `config` or `profile` field on the options struct
+    /// would be the first step back towards the gap that ADR closed, so this
+    /// fails rather than letting the decision erode one field at a time.
+    #[test]
+    fn the_gui_options_carry_no_config_file_surface() {
+        let source = include_str!("lib.rs");
+        let block = source
+            .split_once("pub struct Options {")
+            .expect("the options struct is where the GUI stops")
+            .1
+            .split_once("\n}")
+            .expect("the struct is closed")
+            .0;
+
+        for field in block
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("pub "))
+        {
+            let name = field
+                .trim_start_matches("pub ")
+                .split(':')
+                .next()
+                .unwrap_or("");
+            assert!(
+                !name.contains("config") && !name.contains("profile"),
+                "the GUI grew a config-file field `{name}` (ADR-0001)"
+            );
+        }
+
+        assert!(block.contains("pub input:"), "the struct was not parsed");
     }
 }

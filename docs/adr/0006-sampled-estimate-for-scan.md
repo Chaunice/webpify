@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
-- Related: `gui-nsh/ext/webpify-native/src/lib.rs` (`estimate_saving`), `CONTEXT.md` (FileDiscovery), ADR-0004
+- Related: `gui-nsh/ext/webpify-native/src/lib.rs` (`estimate_saving`), ADR-0004
 
 ## Context
 
@@ -10,7 +10,7 @@ ADR-0004 deleted `estimate_output_size`, which multiplied each file's size by a
 hardcoded factor (0.7 lossless, 0.6-0.2 by quality, x0.6 for AVIF). Measured
 against real batches it claimed 30% saved where the run saved 69%, and 30% where
 lossless grew the batch by 113%. The number was invented, so it could point the
-wrong way with no relationship to what the encoder would do. `CONTEXT.md` has
+wrong way with no relationship to what the encoder would do. The project has
 carried the rule ever since: report what goes *in*, never a predicted size out.
 
 The GUI then gained "Count files", which answers how many files a run would
@@ -36,7 +36,7 @@ of the data.
 
 ## Consequences
 
-- `CONTEXT.md`'s rule narrows from "never a predicted size out" to "never an
+- The rule narrows from "never a predicted size out" to "never an
   invented size out". The estimated figure belongs to the GUI's scan, not to the
   CLI's dry run, which still reports only what goes in.
 - A scan now encodes files, so it writes to a temp directory and is slower than

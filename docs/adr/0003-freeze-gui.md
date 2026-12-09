@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
-- Related: `src/gui.rs`, `CONTEXT.md`
+- Related: `src/gui.rs`
 
 ## Context
 

@@ -91,6 +91,12 @@ Options:
   -V, --version                        Print version
 ```
 
+## Quality and speed
+
+`--quality` is quantisation in lossy mode and compression effort in lossless
+mode, so the same number buys different things. What each range looks like, and
+why 80 is the default, is measured in [docs/quality.md](docs/quality.md).
+
 ## Memory and threads
 
 Each worker holds one decoded image plus its encode buffers, so peak memory
