@@ -1,4 +1,4 @@
-import { effect, keymap, mount, signal, View, Scroll, windowSize } from "nsh";
+import { effect, keymap, mount, signal, View, List, Scroll, windowSize } from "nsh";
 import type { JSX } from "nsh/types";
 import "./ui/fonts";
 import { Window, displays } from "nsh/desktop";
@@ -6,11 +6,14 @@ import { AlertDialog } from "nsh/base";
 import { Convert, Picker, Options, Progress, Scan, LogEntry } from "webpify-native";
 import { Button } from "./ui/button";
 import { Chip } from "./ui/chip";
+import { Segmented } from "./ui/segmented";
 import { Field, FormField } from "./ui/input";
 import { ToggleSwitch } from "./ui/selection";
 import { Card, Separator } from "./ui/surface";
 import { ListRow, SectionHeader } from "./ui/list-row";
 import { foldNext } from "./ui/motion";
+import { persistedFlag } from "./ui/persist";
+import { folderOf, fromFileUrl } from "./ui/paths";
 import { STEPS_MAX, STEPS_MIN, cycleZoom, cycleZoomBack, loadZoom, wheelZoom, zoom, zoomLabel } from "./ui/zoom";
 import { Icon } from "./ui/icon";
 import { Caption, Label } from "./ui/text";
@@ -38,6 +41,10 @@ const empty: Progress = {
 
 function savedBytes(p: Progress): number {
   return Math.max(0, p.bytesBefore - p.bytesAfter);
+}
+
+function savingPercent(p: Progress): number {
+  return p.bytesBefore > 0 ? Math.max(0, Math.round((savedBytes(p) / p.bytesBefore) * 100)) : 0;
 }
 
 function percent(p: Progress): number {
@@ -94,7 +101,7 @@ function App() {
   const scan = signal<Scan>({ files: 0, bytes: 0, skipped: 0, error: "", note: "", estimatedSaved: 0, sampled: 0 });
   const reportPath = signal("");
   const reportError = signal("");
-  const advanced = signal(false);
+  const advancedPanel = persistedFlag("webpify.advanced");
 
   function set<K extends keyof Options>(key: K, value: Options[K]) {
     settings.update((s) => ({ ...s, [key]: value }));
@@ -171,7 +178,13 @@ function App() {
   return (
     <Window id="main" defaultSize={initialSize()}>
       <View
+        testID="root"
         style={{ flex: 1, backgroundColor: c.canvas }}
+        onFileDrop={(e) => {
+          const paths = e.uris.map(fromFileUrl);
+          const folder = folderOf(paths);
+          if (folder) set("input", folder);
+        }}
         onWheel={(e) => {
           if (e.modifiers.control) {
             wheelZoom(e.delta.y, e.deltaMode === "points");
@@ -209,28 +222,21 @@ function App() {
               label="Quality"
               hint={settings().lossless ? "Lossless: -q sets compression effort, not quality." : undefined}
             >
-              <View style={{ ...row, gap: space[8] }}>
-                {PRESETS.map((preset) => (
-                  <Chip
-                    testID={"quality-" + preset}
-                    label={String(preset)}
-                    selected={settings().quality === preset && !settings().lossless}
-                    disabled={running()}
-                    onPress={() => chooseQuality(preset)}
-                  />
-                ))}
-                <Chip
-                  testID="quality-lossless"
-                  label="Lossless"
-                  selected={settings().lossless}
-                  disabled={running()}
-                  onPress={() => set("lossless", !settings().lossless)}
-                />
-                <View style={{ flex: 1 }} />
-                <Label variant="small" tone="muted">
-                  {settings().lossless ? "lossless" : "q" + settings().quality}
-                </Label>
-              </View>
+              <Segmented
+                value={settings().lossless ? "lossless" : settings().quality}
+                disabled={running()}
+                onChange={(value: number | string) =>
+                  value === "lossless" ? set("lossless", true) : chooseQuality(value as number)
+                }
+                segments={[
+                  ...PRESETS.map((preset) => ({
+                    value: preset as number | string,
+                    label: String(preset),
+                    testID: "quality-" + preset,
+                  })),
+                  { value: "lossless", label: "Lossless", testID: "quality-lossless" },
+                ]}
+              />
             </FormField>
 
             <View style={{ ...row, gap: space[8] }}>
@@ -330,17 +336,17 @@ function App() {
 
             <Button
               label="Advanced"
-              icon={advanced() ? glyph.caretDown : glyph.caretRight}
+              icon={advancedPanel.get() ? glyph.caretDown : glyph.caretRight}
               tone="ghost"
               onPress={() => {
                 foldNext();
-                advanced.update((v) => !v);
+                advancedPanel.set(!advancedPanel.get());
               }}
               style={{ alignSelf: "flex-start" }}
             />
           </View>
 
-          <If when={advanced()}>
+          <If when={advancedPanel.get()}>
             <Settings
               settings={settings()}
               disabled={running()}
@@ -488,11 +494,11 @@ function Result(props: { progress: Progress; finished: boolean; onSave: (format:
     <Card padding={space[16]} gap={space[8]} surface="surface">
       <View style={{ ...row, gap: space[8] }}>
         <Label variant="display" weight={weight.strong} tone={props.finished ? "green" : "ink"}>
-          {percent(props.progress) + "%"}
+          {(props.finished ? savingPercent(props.progress) : percent(props.progress)) + "%"}
         </Label>
         <View style={{ paddingBottom: space[4] }}>
           <Label variant="caption" tone="muted">
-            {props.finished ? "converted" : "progress"}
+            {props.finished ? "smaller" : "progress"}
           </Label>
           <Label variant="small" tone="mutedInk">
             {props.progress.processed + " of " + props.progress.total + " converted"}
@@ -559,11 +565,14 @@ function LogPanel(props: { log: LogEntry[] }) {
           overflow: "hidden",
         }}
       >
-        <Scroll style={{ flex: 1 }}>
-          {props.log.map((entry) => (
-            <LogRow entry={entry} />
-          ))}
-        </Scroll>
+        <List
+          each={props.log}
+          keyExtractor={(entry, index) => entry.path + index}
+          maintainVisibleContentPosition={{ autoscrollToBottomThreshold: space[24] }}
+          style={{ flex: 1 }}
+        >
+          {(entry) => <LogRow entry={entry()} />}
+        </List>
       </View>
     </View>
   );

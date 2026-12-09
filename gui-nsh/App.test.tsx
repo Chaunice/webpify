@@ -142,6 +142,71 @@ test("no report is offered before a run finishes", async () => {
   expect(texts).not.toContain("SAVE REPORT");
 });
 
+test("a finished run leads with the space it saved, not with 100%", async () => {
+  const app = await open("./App.tsx");
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", outputDir());
+  await app.press("text:Start");
+  await waitForSummary(app);
+  const texts = app.texts();
+  // The three fixtures are 86431 bytes in and 32676 out: 62.2%, which the CLI
+  // and the filesystem agree on. The header's own "100%" is the zoom level, so
+  // the assertion is on the figure and its label rather than on the absence of
+  // a string that legitimately appears twice.
+  expect(texts).toContain("62%");
+  expect(texts).toContain("smaller");
+});
+
+test("the Advanced panel comes back the way it was left", async () => {
+  const opened = await open("./App.tsx", { storage: { "webpify.advanced": "1" } });
+  expect(opened.texts()).toContain("Overwrite existing");
+  const closed = await open("./App.tsx", { storage: { "webpify.advanced": "0" } });
+  expect(closed.texts()).not.toContain("Overwrite existing");
+});
+
+test("the chosen quality is filled, not just outlined", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  const chosen = await app.viewStyle("id:quality-80");
+  const other = await app.viewStyle("id:quality-65");
+  // A weight change alone is too quiet for a four-way choice; the picked
+  // segment carries its own surface, and hovering an unpicked one stays
+  // weaker than the picked fill rather than matching it.
+  expect(chosen?.backgroundColor).toBeDefined();
+  expect(chosen?.backgroundColor).not.toBe(other?.backgroundColor);
+  await app.hover("id:quality-65");
+  await app.wait(120);
+  const hovered = await app.viewStyle("id:quality-65");
+  expect(hovered?.backgroundColor).not.toBe(chosen?.backgroundColor);
+});
+
+test("dropping a folder fills in the source path", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  await app.dropFiles("id:root", ["file://" + FIXTURE.replace(/ /g, "%20")]);
+  await app.wait(150);
+  expect(await app.value("id:input-folder")).toBe(FIXTURE);
+});
+
+test("dropping several files uses the folder they are in", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  await app.dropFiles("id:root", [
+    "file://" + FIXTURE + "/a.jpg",
+    "file://" + FIXTURE + "/b.png",
+  ]);
+  await app.wait(150);
+  expect(await app.value("id:input-folder")).toBe(FIXTURE);
+});
+
+test("a dropped path keeps its spaces and non-ascii names", async () => {
+  const app = await open("./App.tsx", { platform: "windows" });
+  // A Windows path of the shape this tool is actually used with: a drive
+  // letter, an @, CJK names and a space, percent-encoded by the file manager.
+  await app.dropFiles("id:root", [
+    "file:///E:/@cmex/05_%E5%90%88%E9%9B%86/DDK00%20%E4%BD%9C%E5%93%81",
+  ]);
+  await app.wait(150);
+  expect(await app.value("id:input-folder")).toBe("E:\\@cmex\\05_合集\\DDK00 作品");
+});
+
 test("a running conversion disables Start", async () => {
   const app = await open("./App.tsx");
   await app.type("id:input-folder", FIXTURE);
@@ -288,19 +353,27 @@ test("choosing a quality takes it out of lossless", async () => {
   // the only way back was to press Lossless again first. Pressing a quality
   // now means it, and turns lossless off.
   const app = await open("./App.tsx");
-  const shown = () => app.texts().find((t) => t === "lossless" || t.startsWith("q")) ?? "?";
+  const IDS = ["quality-65", "quality-80", "quality-90", "quality-lossless"];
+  const picked = async (): Promise<string> => {
+    const styles = await Promise.all(IDS.map((id) => app.viewStyle("id:" + id)));
+    const filled = styles.map((style, index) => ({ index, bg: style?.backgroundColor }));
+    const chosen = filled.find((entry) =>
+      filled.every((other) => other.index === entry.index || other.bg !== entry.bg),
+    );
+    return IDS[chosen?.index ?? -1] ?? "?";
+  };
 
   await app.press("id:quality-lossless");
-  expect(shown()).toBe("lossless");
+  expect(await picked()).toBe("quality-lossless");
 
   await app.press("id:quality-90");
-  expect(shown()).toBe("q90");
+  expect(await picked()).toBe("quality-90");
 
   await app.press("id:quality-lossless");
-  expect(shown()).toBe("lossless");
+  expect(await picked()).toBe("quality-lossless");
 
   await app.press("id:quality-65");
-  expect(shown()).toBe("q65");
+  expect(await picked()).toBe("quality-65");
 });
 
 test("the settings panel uses the same text sizes as the rest", async () => {
