@@ -17,7 +17,7 @@ async function settle(app: { texts(): string[] }): Promise<void> {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     const text = app.texts().join("\n");
-    if (!text.includes("Converting") && !text.includes("already running")) return;
+    if (!text.includes("Converting") && !text.includes("Stopping") && !text.includes("already running")) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -661,4 +661,17 @@ test("stopping a run says it was stopped, not that it finished", async () => {
   await settle(app);
   const text = app.texts().join("\n");
   expect(text).toMatch(/Stopped after \d+ of 3/);
+});
+
+test("a finished run does not move the Advanced toggle", async () => {
+  // The toggle sat below the result card and the log, so pressing it and then
+  // running a batch pushed the control the user had just pressed down the page.
+  // It now sits above the results, which only ever grow below it.
+  const app = await open("./App.tsx", { width: 900, height: 900 });
+  await app.type("id:input-folder", FIXTURE);
+  await app.type("id:output-folder", outputDir());
+  const before = app.layout("id:advanced").y;
+  await app.press("text:Start");
+  await waitForSummary(app);
+  expect(app.layout("id:advanced").y).toBe(before);
 });
