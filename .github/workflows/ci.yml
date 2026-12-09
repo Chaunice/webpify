@@ -38,7 +38,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: gui-nsh/ext/webpify-native
+          workspaces: gui-nsh
+          cache-workspace-crates: true/ext/webpify-native
       - run: cargo test --locked
       - if: runner.os == 'Linux'
         run: cargo fmt --check
@@ -56,6 +57,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: gui-nsh
+          cache-workspace-crates: true
       - name: Install nsh
         run: |
           curl -fsSL https://nsh.dev/install.sh | sh
