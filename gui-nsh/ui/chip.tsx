@@ -1,7 +1,7 @@
 import { Button as BaseButton } from "nsh/base";
 import { createPressable } from "./pressable";
 import { colors, row } from "./theme";
-import { icon, space, weight } from "./tokens";
+import { control, icon, space, weight } from "./tokens";
 import { Icon } from "./icon";
 import { Label } from "./text";
 import { zoom } from "./zoom";
@@ -60,7 +60,7 @@ export function Chip(props: {
       style={{
         ...row,
         gap: space[4],
-        height: 24 * zoom(),
+        height: control.sm * zoom(),
         paddingHorizontal: space[8],
         borderWidth: 1,
         borderColor: props.selected ? c.ink : c.border,

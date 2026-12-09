@@ -1,10 +1,10 @@
 // Rust conversion, and the UI reports what it did.
 import { expect, open, test } from "nsh/test";
 
-const FIXTURE = "/home/chaunice/Code/webpify/gui-nsh/.fixtures";
-const EMPTY = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/empty";
-const ALL_WEBP = "/home/chaunice/Code/webpify/gui-nsh/.fixtures/webp_only";
-const BROKEN = "/home/chaunice/Code/webpify/gui-nsh/fixtures-broken";
+const FIXTURE = ".fixtures";
+const EMPTY = ".fixtures/empty";
+const ALL_WEBP = ".fixtures/webp_only";
+const BROKEN = "fixtures-broken";
 
 let run = 0;
 function outputDir(): string {

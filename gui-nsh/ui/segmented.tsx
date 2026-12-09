@@ -1,7 +1,7 @@
 import { View } from "nsh";
 import { Toggle, ToggleGroup } from "nsh/base";
 import { colors } from "./theme";
-import { border, opacity, space, weight } from "./tokens";
+import { border, control, opacity, space, weight } from "./tokens";
 import { Label } from "./text";
 import { zoom } from "./zoom";
 
@@ -46,7 +46,7 @@ export function Segmented<T>(props: {
               onChange={() => props.onChange(segment.value)}
               hoverStyle={chosen(segment.value) ? undefined : { backgroundColor: c.selectedSoft }}
               style={{
-                height: 24 * zoom(),
+                height: control.sm * zoom(),
                 justifyContent: "center",
                 paddingHorizontal: space[8],
                 backgroundColor: chosen(segment.value) ? c.selected : c.canvas,

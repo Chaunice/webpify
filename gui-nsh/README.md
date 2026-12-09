@@ -60,21 +60,20 @@ button only.
 The log is evidence, not a control: it appears once there is something to read
 and takes the height left over.
 
-## Controls are drawn, not borrowed
+## Controls sit on nsh/base
 
-NSH 0.8.1's `Switch`, `Checkbox` and `Select` lay out at zero size on every
-target tried — `app.layout()` returns `null` for each, so they draw nothing and
-cannot be pressed. Measured on Windows and in a headless run; no build feature
-turns them on.
+Every control wraps its `nsh/base` counterpart rather than being rebuilt from
+`View`: `Switch` and `Checkbox` wrap the element of the same name, `Segmented`
+wraps `ToggleGroup` and `Toggle` (one Tab stop, arrow keys inside it), and
+`Button` and `Chip` wrap `Button`. Popups, focus, keyboard and accessibility
+therefore come from NSH instead of being reimplemented per control.
 
-The app therefore draws its own: `Track` for the on/off switches (the row around
-it takes the press, so the label is a target too) and `Segmented` for the
-one-of-many choices, which also take one press instead of two. Both are built
-from `View` and `Text`, which do lay out.
+The exception is `Select`: it laid out at zero size in a headless run, so the
+app has not used it. If a future NSH fixes that, the note goes with it.
 
 A test asserts every control in the settings panel has a usable size, so if a
-future NSH fixes the built-ins, or breaks something else, this shows up rather
-than producing another window full of dead controls.
+future NSH breaks one of them, this shows up rather than producing another
+window full of dead controls.
 
 ## How the conversion runs
 
