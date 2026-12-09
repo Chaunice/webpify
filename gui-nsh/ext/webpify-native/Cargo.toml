@@ -11,3 +11,6 @@ nsh-core = "0.8.1"
 webpify = { path = "../../..", default-features = false }
 walkdir = "2.5"
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "pollster"] }
+
+[dev-dependencies]
+tempfile = "3"

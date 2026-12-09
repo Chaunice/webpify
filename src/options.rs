@@ -510,6 +510,21 @@ threads = 8
     }
 
     #[test]
+    fn unknown_keys_in_a_config_file_are_ignored_not_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(
+            &path,
+            "[general]\nprescan = true\n[compression]\nquality = 70\n[telemetry]\nsend = true\n",
+        )
+        .unwrap();
+        let mut fe = base("/in");
+        fe.config_file = Some(path);
+        let (options, _cli) = assemble(fe).expect("unknown keys must not fail the load");
+        assert_eq!(options.quality, 70, "the known key still applies");
+    }
+
+    #[test]
     fn zero_values_mean_unlimited_or_default() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");

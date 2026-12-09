@@ -8,6 +8,7 @@ use webpify::{
     CompressionMode, ConversionOptions, ConversionReport, OutputFormat, ProgressReporter,
     ReplaceInputMode, ReportFormat, WebpifyCore,
     discovery::{DiscoveryOptions, discover_files},
+    is_valid_image_file,
 };
 
 #[native_module("webpify-native")]
@@ -359,6 +360,7 @@ fn why_empty(
     let mut total = 0usize;
     let mut webp = 0usize;
     let mut images = 0usize;
+    let mut readable = 0usize;
     for entry in walkdir::WalkDir::new(input).follow_links(false) {
         let Ok(entry) = entry else { continue };
         if !entry.file_type().is_file() {
@@ -378,6 +380,9 @@ fn why_empty(
         }
         if discovery.formats.contains(&ext) {
             images += 1;
+            if is_valid_image_file(entry.path()) {
+                readable += 1;
+            }
         }
     }
     if found > 0 {
@@ -387,6 +392,10 @@ fn why_empty(
         "The folder has no files in it.".to_string()
     } else if images == 0 {
         format!("None of the {total} files is an image this converts to.")
+    } else if readable == 0 {
+        format!(
+            "None of the {images} images can be read as an image of the type its extension claims."
+        )
     } else if webp == images && !discovery.reencode_webp {
         format!(
             "All {webp} images are already WebP. Turn on Re-encode WebP sources to convert them again."
@@ -463,5 +472,70 @@ impl Picker {
         .flatten()
         .map(|path| path.display().to_string())
         .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn discovery() -> DiscoveryOptions {
+        DiscoveryOptions::from(&ConversionOptions::default())
+    }
+
+    fn image(dir: &Path, name: &str, signature: &[u8]) -> PathBuf {
+        image_of_size(dir, name, signature, 2048)
+    }
+
+    fn image_of_size(dir: &Path, name: &str, signature: &[u8], size: usize) -> PathBuf {
+        let path = dir.join(name);
+        let mut data = signature.to_vec();
+        data.resize(size, 0);
+        std::fs::write(&path, data).unwrap();
+        path
+    }
+
+    /// The note a failed scan would show, given what discovery actually found.
+    fn note(dir: &Path, opts: &DiscoveryOptions) -> String {
+        let found = discover_files(dir, opts).unwrap().len();
+        assert_eq!(found, 0, "the fixture is supposed to find nothing");
+        why_empty(dir, opts, found).1
+    }
+
+    #[test]
+    fn an_unreadable_image_is_not_blamed_on_the_size_filter() {
+        let dir = tempfile::tempdir().unwrap();
+        image(dir.path(), "broken.jpg", &[0x00, 0x11]);
+
+        let said = note(dir.path(), &discovery());
+        assert!(
+            said.contains("can be read"),
+            "a file with the right extension and the wrong bytes was blamed on the size filter: {said}"
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_too_large_is_blamed_on_the_size_filter() {
+        let dir = tempfile::tempdir().unwrap();
+        image_of_size(dir.path(), "big.jpg", &[0xFF, 0xD8], 2 * 1024 * 1024);
+
+        let mut opts = discovery();
+        opts.max_size_mb = Some(1);
+        let said = note(dir.path(), &opts);
+        assert!(said.contains("size filter"), "said {said}");
+    }
+
+    #[test]
+    fn a_folder_of_webp_says_how_to_convert_it_again() {
+        let dir = tempfile::tempdir().unwrap();
+        image(dir.path(), "already.webp", b"RIFF\x00\x00\x00\x00WEBP");
+
+        let said = note(dir.path(), &discovery());
+        assert!(said.contains("Re-encode"), "said {said}");
+
+        let mut opts = discovery();
+        opts.reencode_webp = true;
+        assert_eq!(discover_files(dir.path(), &opts).unwrap().len(), 1);
     }
 }
