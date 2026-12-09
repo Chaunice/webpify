@@ -23,7 +23,10 @@ nsh check                 # type-check TSX against the Rust declarations
 ```
 
 The first build compiles the NSH runtime and takes a few minutes; after that a
-change is under a second.
+change is under a second, and the 43 tests run in about 12. Run them here rather
+than waiting on CI: a cold CI run spends 12 minutes compiling before the tests
+start. The `gui-tests` job is there for pull requests and `workflow_dispatch`,
+not for every push.
 
 Linux needs GTK 4.14+; Windows needs Windows 10 1809+. `nsh` itself installs to
 `~/.nsh`, linked at `~/.local/bin/nsh`.

@@ -4,6 +4,7 @@ on:
   push:
     branches: [master, gui-nsh]
   pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -47,6 +48,7 @@ jobs:
 
   gui-tests:
     name: GUI tests (headless)
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     defaults:
       run:
