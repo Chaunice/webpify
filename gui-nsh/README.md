@@ -32,7 +32,8 @@ start. The `gui-tests` job is there for pull requests and `workflow_dispatch`,
 not for every push.
 
 Linux needs GTK 4.14+; Windows needs Windows 10 1809+. `nsh` itself installs to
-`~/.nsh`, linked at `~/.local/bin/nsh`.
+`~/.nsh`, linked at `~/.local/bin/nsh`. The `gui-tests` job pins `nsh` to
+v0.9.0; that pin and your local `nsh --version` move together.
 
 ## What it does
 

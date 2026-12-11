@@ -59,10 +59,11 @@ jobs:
         with:
           workspaces: gui-nsh
           cache-workspace-crates: true
+      # An upstream nsh release changes the TSX API; bump this with the local nsh.
       - name: Install nsh
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        uses: native-shell/setup-nsh@v1
+        with:
+          version: v0.9.0
       - name: nsh test
         run: nsh test ./App.test.tsx --junit junit.xml
 
