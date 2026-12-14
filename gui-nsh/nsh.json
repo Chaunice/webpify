@@ -6,6 +6,9 @@
   "dependencies": {
     "webpify-native": {
       "path": "ext/webpify-native"
+    },
+    "ely-ui": {
+      "path": "../../ELY-NSH-Components/crates/ely-ui"
     }
   },
   "appearance": "system",
@@ -19,5 +22,6 @@
       "width": 560,
       "height": 420
     }
-  }
+  },
+  "theme": "theme.json"
 }
