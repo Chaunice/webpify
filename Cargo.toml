@@ -53,4 +53,9 @@ cli = ["clap", "indicatif"]
 strip = true  # Automatically strip symbols from the binary.
 lto = true
 opt-level = 3
-codegen-units = 1  # Reduce codegen units for better optimization.
+codegen-units = 1
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = false

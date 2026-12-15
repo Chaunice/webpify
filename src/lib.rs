@@ -13,6 +13,7 @@ pub mod discovery;
 pub mod options;
 pub mod progress;
 pub mod stats;
+pub mod timings;
 pub mod utils;
 
 // Re-export commonly used types

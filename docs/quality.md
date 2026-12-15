@@ -96,9 +96,18 @@ Encoding is parallel and scales with cores; on a 20-core machine, 100 JPEGs at
 
 Where the time goes:
 
-- **AVIF is roughly 9× slower than WebP** at the same settings (the encoder runs
-  at speed 6). 20 images at 1920×1080 took 8.8 s as AVIF versus 0.3 s as WebP.
-  This is why WebP is the default output format.
+- **AVIF costs about twenty times what WebP does** at 9 megapixels, and the
+  encoder's speed setting is the lever that moves that number. Measured at
+  3840×2400 on 12 public photographs: 14.3 s each as AVIF against 0.64 s each as
+  WebP. This is why WebP is the default output format. The setting is fixed in
+  `src/converter.rs` rather than exposed; why it sits where it does, and what
+  the neighbouring positions cost, is in
+  [adr/0008-phase-budget-and-avif-speed.md](adr/0008-phase-budget-and-avif-speed.md).
+- **The encoder's speed setting is not free where you would expect it to be
+  cheapest.** On already-compressed or small inputs an AVIF barely beats its
+  source, so a few percent of extra output is enough to make the file grow and
+  get skipped under the never-inflate rule. Tune that number against a marginal
+  batch, not against large photographs.
 - **Lossless costs about 5× more than lossy** on photographic input.
 - **Decoding dominates small files.** For a directory of small images the
   per-file overhead is decode, not encode.

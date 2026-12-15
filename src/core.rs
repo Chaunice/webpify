@@ -14,6 +14,7 @@ use crate::{
     discovery::{DiscoveryOptions, FileInfo, discover_files},
     progress::ProgressReporter,
     stats::ConversionStats,
+    timings,
 };
 
 /// What happened to one file. A skipped file is not a conversion, so it must
@@ -92,6 +93,10 @@ impl WebpifyCore {
             None => self.convert_images(&files, &output_dir, progress_reporter),
         };
         result?;
+
+        if let Some(breakdown) = timings::report(files.len() as u64, start_time.elapsed()) {
+            eprint!("{breakdown}");
+        }
 
         let mut report = self.base_report(start_time_utc, start_time, output_dir);
         report.total_files = files.len() as u64;

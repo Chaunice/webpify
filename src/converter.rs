@@ -3,7 +3,7 @@ use image::{DynamicImage, GenericImageView};
 use std::path::Path;
 use webp::{Encoder, WebPConfig};
 
-use crate::{CompressionMode, OutputFormat};
+use crate::{CompressionMode, OutputFormat, timings};
 
 /// What one file's conversion produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,13 +54,16 @@ impl ImageConverter {
             return Ok(ConvertedSizes::DryRun);
         }
 
+        let decode_started = timings::start();
         let img = image::open(input_path)
             .with_context(|| format!("Failed to read image: {}", input_path.display()))?;
         let img = match self.validate_and_resize_image(&img)? {
             Some(resized) => resized,
             None => img,
         };
+        timings::record(timings::Phase::Decode, decode_started.elapsed());
 
+        let encode_started = timings::start();
         match self.mode {
             CompressionMode::Lossless => self.encode_output(&img, output_path, true)?,
             CompressionMode::Lossy => self.encode_output(&img, output_path, false)?,
@@ -68,6 +71,7 @@ impl ImageConverter {
                 self.encode_auto(&img, output_path, input_path, original_size)?
             }
         }
+        timings::record(timings::Phase::Encode, encode_started.elapsed());
 
         let compressed_size = std::fs::metadata(output_path)?.len();
 
@@ -136,7 +140,7 @@ impl ImageConverter {
         match self.output_format {
             OutputFormat::Webp => self.encode_webp(img, output_path, lossless),
             OutputFormat::Avif => {
-                const AVIF_ENCODE_SPEED: u8 = 6;
+                const AVIF_ENCODE_SPEED: u8 = 8;
                 let file = std::fs::File::create(output_path)
                     .with_context(|| format!("Failed to create file: {}", output_path.display()))?;
                 let encoder = image::codecs::avif::AvifEncoder::new_with_speed_quality(
@@ -185,8 +189,10 @@ impl ImageConverter {
         let webp_data = encoder
             .encode_advanced(&config)
             .map_err(|e| anyhow::anyhow!("Failed to encode WebP: {:?}", e))?;
+        let write_started = timings::start();
         std::fs::write(output_path, &*webp_data)
             .with_context(|| format!("Failed to save file: {}", output_path.display()))?;
+        timings::record(timings::Phase::Write, write_started.elapsed());
         Ok(())
     }
 
