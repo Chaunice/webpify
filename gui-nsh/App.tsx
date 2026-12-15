@@ -1,6 +1,6 @@
-import { effect, keymap, mount, signal, Scroll, token, View, windowSize } from "nsh";
+import { effect, keymap, mount, signal, Scroll, Text, token, View, windowSize } from "nsh";
 import { Window, displays } from "nsh/desktop";
-import { AlertDialog } from "nsh/base";
+import { AlertDialog, Sheet } from "nsh/base";
 import {
   Alert,
   Badge,
@@ -8,15 +8,14 @@ import {
   Caption,
   DescriptionList,
   Divider,
-  Drawer,
   FieldSet,
   Heading,
   IconButton,
   LogViewer,
   ProgressBar,
   SegmentedControl,
-  Select,
   Switch,
+  Text as MutedText,
   TextField,
 } from "ely/ui";
 import { Convert, Picker, Options, Progress, Scan, LogEntry } from "webpify-native";
@@ -324,26 +323,29 @@ function App() {
 
         <Scroll class="flex-1">
           <View class="gap-4 px-4 py-3">
-            <View class="flex-row items-end gap-2">
-              <View class="flex-1">
-                <TextField
-                  testID="input-folder"
-                  label="Source folder"
-                  value={settings().input}
-                  placeholder="No folder chosen"
-                  hint={keymap.label("mod+o") + " picks one"}
+            <View class="gap-1">
+              <View class="flex-row items-end gap-2">
+                <View class="flex-1">
+                  <TextField
+                    testID="input-folder"
+                    label="Source folder"
+                    value={settings().input}
+                    placeholder="No folder chosen"
+                    disabled={running()}
+                    onChange={({ value }) => typeInput(value)}
+                    onSubmit={() => void scanNow()}
+                  />
+                </View>
+                <IconButton
+                  glyph="folder"
+                  label="Pick the source folder"
+                  variant="outline"
+                  size="small"
                   disabled={running()}
-                  onChange={({ value }) => typeInput(value)}
-                  onSubmit={() => void scanNow()}
+                  onPress={() => void pickFolder("input")}
                 />
               </View>
-              <IconButton
-                glyph="folder"
-                label="Pick the source folder"
-                variant="outline"
-                disabled={running()}
-                onPress={() => void pickFolder("input")}
-              />
+              <MutedText variant="muted" text={keymap.label("mod+o") + " picks one"} />
             </View>
 
             <View class="flex-row items-end gap-2">
@@ -361,6 +363,7 @@ function App() {
                 glyph="folder"
                 label="Pick the output folder"
                 variant="outline"
+                size="small"
                 disabled={running()}
                 onPress={() => void pickFolder("output")}
               />
@@ -377,16 +380,17 @@ function App() {
                   size="small"
                   onChange={({ index }) => chooseQualityItem(index)}
                 />
-                <Caption text={qualityHint(settings())} />
+                <MutedText variant="muted" text={qualityHint(settings())} />
               </View>
               <View class="w-32">
-                <Select
+                <SegmentedControl
+                  testID="format"
                   label="Format"
-                  items={[{ value: "webp", title: "WebP" }, { value: "avif", title: "AVIF" }]}
-                  value={settings().format}
+                  items={["WebP", "AVIF"]}
+                  value={settings().format === "avif" ? 1 : 0}
                   disabled={running()}
                   size="small"
-                  onChange={({ value }) => chooseFormat(value)}
+                  onChange={({ index }) => chooseFormat(index === 1 ? "avif" : "webp")}
                 />
               </View>
             </View>
@@ -441,20 +445,61 @@ function App() {
           </View>
         </Scroll>
 
-        <Drawer
+        <Sheet
           open={folded()}
-          title="Advanced"
-          close="Close"
-          onClose={() => advanced.set(false)}
+          side="right"
+          accessibilityLabel="Advanced"
+          onOpenChange={({ open }) => {
+            if (!open) advanced.set(false);
+          }}
+          popupStyle={{
+            width: "100%",
+            maxWidth: 384,
+            height: "100%",
+            backgroundColor: token("card"),
+            borderLeftWidth: 2,
+            borderLeftColor: token("foreground"),
+          }}
+          backdropStyle={{ backgroundColor: token("foreground").slice(0, 7) + "66" }}
         >
-          <Settings
-            settings={settings()}
-            disabled={running()}
-            set={(key, value) => set(key, value)}
-            setFormat={chooseFormat}
-            confirmReplacement={(mode) => void chooseReplacement(mode)}
-          />
-        </Drawer>
+          <View style={{ flexDirection: "column", width: "100%", height: "100%" }}>
+            <View
+              class="flex-row items-center gap-3 pl-4 pr-2"
+              style={{
+                minHeight: 40,
+                flexShrink: 0,
+                borderBottomWidth: 2,
+                borderColor: token("foreground"),
+              }}
+            >
+              <View style={{ width: 2, height: 16, backgroundColor: token("accent") }} />
+              <Text
+                style={{
+                  flex: 1,
+                  fontFamily: token("font-mono"),
+                  fontWeight: 500,
+                  fontSize: 18,
+                  lineHeight: 24,
+                  color: token("card-foreground"),
+                }}
+              >
+                ADVANCED
+              </Text>
+              <IconButton glyph="close" label="Close" variant="quiet" onPress={() => advanced.set(false)} />
+            </View>
+            <Scroll testID="advanced-scroll" class="flex-1">
+              <View class="gap-4 p-4">
+                <Settings
+                  settings={settings()}
+                  disabled={running()}
+                  set={(key, value) => set(key, value)}
+                  setFormat={chooseFormat}
+                  confirmReplacement={(mode) => void chooseReplacement(mode)}
+                />
+              </View>
+            </Scroll>
+          </View>
+        </Sheet>
       </View>
     </Window>
   );

@@ -11,7 +11,7 @@ is the only place that touches the conversion:
 ```text
 App.tsx                        the UI: the main path, the settings drawer, the run, the log
 theme.json                     the cssVars theme every control reads (nsh.json "theme")
-nsh.json                       app id, window size, the native module and ely-ui
+nsh.json                       app id, window size, the native module and ely-nsh-ui
 ui/paths.ts                    a dropped file reduced to the folder it is in
 ui/persist.ts                  whether Advanced was left open, kept across launches
 ext/webpify-native/src/lib.rs  Convert (start / scan / poll / cancel), Picker
@@ -27,7 +27,7 @@ nsh test ./App.test.tsx   # headless: builds a runner, presses real views
 nsh check                 # type-check TSX against the Rust declarations
 ```
 
-The first build compiles the NSH runtime, `ely-ui` and the crate, and takes a
+The first build compiles the NSH runtime, `ely-nsh-ui` and the crate, and takes a
 few minutes; after that a change is under a second and the suite runs in about
 eighteen. Run them here rather than waiting on CI: a cold CI run spends 12
 minutes compiling before the tests start. The `gui-tests` job is there for pull
@@ -36,7 +36,7 @@ requests and `workflow_dispatch`, not for every push.
 Linux needs GTK 4.14+ (`libgtk-4-dev clang` to build its host); Windows needs
 Windows 10 1809+. `nsh` itself installs to `~/.nsh`, linked at
 `~/.local/bin/nsh`. The `gui-tests` job pins `nsh` to v0.9.0; that pin and your
-local `nsh --version` move together, and `ely-ui` is built against the same
+local `nsh --version` move together, and `ely-nsh-ui` is built against the same
 version.
 
 ## What it does

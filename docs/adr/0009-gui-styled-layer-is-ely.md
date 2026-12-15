@@ -27,6 +27,9 @@ Two things were measured before committing, in a throwaway probe:
   sees two `nsh_core` and fails with ``expected `Registry`, found
   `nsh_core::element::component::Registry` ``. Four lines in its
   `[workspace.dependencies]` fix it; the copy we build against has them.
+  Upstream v0.2.1 (2026-12-14) is MIT, takes `nsh-*` from crates.io and
+  publishes `ely-nsh-ui` and its sibling crates on crates.io, removing both
+  obstacles.
 - **Its 1× is bigger than our window.** On our own screen, 720×560 reached
   only the first field of the advanced panel: the full content needs about
   860 pt. (`Spike.fit.test.tsx` recorded it before the refactor.)
@@ -35,24 +38,28 @@ Two things were measured before committing, in a throwaway probe:
 
 1. **Every control is an `ely/ui` component.** `gui-nsh/ui/` is gone except
    `paths.ts` (a dropped file to its folder) and `persist.ts` (the folded
-   panel). Buttons, fields, the segmented quality row, the format select, the
+   panel). Buttons, fields, the segmented quality and format rows, the
    switches, the run plate, the log, the dividers and the icons come from the
    nshm.
 2. **The theme is a cssVars file.** `gui-nsh/theme.json` (ELY's Orthographic
    theme, pinned in `nsh.json` `"theme"`) is the only palette; ELY's components
    read role tokens and panic on a missing one, so a second palette is not
    possible.
-3. **Advanced is a `Drawer`.** It holds every `ConversionOptions` field and
-   scrolls; the main path — two paths, quality, Start — fits 720×560 without
-   one.
+3. **Advanced is a right-side sheet.** It holds every `ConversionOptions`
+   field in a `Scroll`, so the bottom options are reachable at any window
+   size; the main path — two paths, quality, Start — fits 720×560 without it.
+   The panel is `nsh/base`'s `Sheet` with a translucent backdrop and ELY's
+   title bar, not ELY's `Drawer`: ELY's backdrop becomes opaque over the page
+   in dark mode under NSH 0.9.0, and its body does not scroll.
 4. **There is no UI zoom.** ELY's sizes are compile-time constants
    (`size::CONTROL`, `space::S4`), so a multiplier would mean rewriting 321
    files. `zoom.ts` and its keys are deleted; the system's text size is NSH's
    `fontScale` if we ever want it.
-5. **Upstream is a local checkout until it is licensed.** The repository has no
-   LICENSE file, so `nsh.lock` pins a path, not a version: this builds on one
-   machine and is for local use. A fork with a tag is the shape it takes if it
-   is ever published.
+5. **Upstream is `ely-nsh-ui` `^0.2.1`, from crates.io.** v0.2.1 is MIT,
+   builds against the CLI's crates.io `nsh-*` and ships the theme inside
+   `ely-nsh-base`, so `nsh add ely-nsh-ui` pins the version and its checksum in
+   `nsh.lock` (installed once into `~/.nsh/nshms`) instead of a path on one
+   machine. The module keeps the name `ely/ui`.
 6. **A component body runs once.** Any branch inside a TSX component is a
    snapshot: `Status` rendered the empty hint forever while the scan had already
    returned three files. Screens express their states with `<If>`, and props
@@ -71,7 +78,8 @@ Two things were measured before committing, in a throwaway probe:
 ## Consequences
 
 - One more Rust dependency to build: ~75 s the first time, ~5 s for `nsh check`
-  after, and `ely-ui` must be in `~/.cargo` for a cold build.
+  after, and `ely-nsh-ui` resolves from crates.io into `~/.nsh/nshms` and
+  `~/.cargo` for a cold build.
 - Upstream moves; a change to its API is a change to our `App.tsx`.
 - The design-system assertions left our test suite: type, contrast and the
   states of every control are ELY's own suite. Ours is fifteen behaviour tests

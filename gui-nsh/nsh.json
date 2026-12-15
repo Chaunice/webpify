@@ -7,9 +7,7 @@
     "webpify-native": {
       "path": "ext/webpify-native"
     },
-    "ely-ui": {
-      "path": "../../ELY-NSH-Components/crates/ely-ui"
-    }
+    "ely-nsh-ui": "^0.2.1"
   },
   "appearance": "system",
   "window": {

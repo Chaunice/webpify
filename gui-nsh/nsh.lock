@@ -2,9 +2,11 @@
   "version": 2,
   "packages": [
     {
-      "name": "ely-ui",
-      "version": "0.1.0",
-      "path": "../../ELY-NSH-Components/crates/ely-ui",
+      "name": "ely-nsh-ui",
+      "version": "0.2.1",
+      "source": "crates.io",
+      "checksum": "sha256-35425d14f2cb25bb031df2dc1e2a29eed3140c8a1c8c006bd5231deae1c47015",
+      "dir": "ely-nsh-ui/0.2.1",
       "module": "ely/ui"
     },
     {

@@ -172,3 +172,44 @@ test("the Advanced panel comes back the way it was left", async () => {
   const closed = await open("./App.tsx", { storage: { "webpify.advanced": "0" } });
   expect(closed.texts().join("\n")).not.toContain("THREADS");
 });
+
+test("the folder keys sit on their fields and the quality and format pickers line up", async () => {
+  const app = await open("./App.tsx", { width: 560, height: 420, platform: "windows" });
+  for (const [fieldSelector, buttonSelector] of [
+    ["label:Source folder", "label:Pick the source folder"],
+    ["label:Output folder", "label:Pick the output folder"],
+  ]) {
+    const field = app.layout(fieldSelector);
+    const button = app.layout(buttonSelector);
+    expect(field).not.toBeNull();
+    expect(button).not.toBeNull();
+    expect(button!.height).toBe(32);
+    const fieldMiddle = field!.y + field!.height / 2;
+    const buttonMiddle = button!.y + button!.height / 2;
+    expect(Math.abs(fieldMiddle - buttonMiddle)).toBeLessThan(0.5);
+  }
+  const quality = app.layout("label:65");
+  const format = app.layout("label:WebP");
+  expect(quality).not.toBeNull();
+  expect(format).not.toBeNull();
+  expect(Math.abs(quality!.y - format!.y)).toBeLessThan(0.5);
+  expect(Math.abs(quality!.height - format!.height)).toBeLessThan(0.5);
+});
+
+test("the Advanced panel scrolls to its bottom option on a short window", async () => {
+  const app = await open("./App.tsx", {
+    width: 560,
+    height: 420,
+    platform: "windows",
+    storage: { "webpify.advanced": "1" },
+  });
+  await app.setViewport(560, 420);
+  const before = app.layout("label:Threads");
+  expect(before).not.toBeNull();
+  expect(before!.clipped).toBe(true);
+  await app.scroll("id:advanced-scroll", 1000);
+  const after = app.layout("label:Threads");
+  expect(after!.clipped).toBe(false);
+  const note = app.layout("text:Source files stay where they are.");
+  expect(note!.clipped).toBe(false);
+});
