@@ -394,9 +394,7 @@ fn why_empty(
     } else if images == 0 {
         format!("None of the {total} files is an image this converts to.")
     } else if readable == 0 {
-        format!(
-            "None of the {images} images can be read as an image of the type its extension claims."
-        )
+        format!("None of the {images} images can be read as an image.")
     } else if webp == images && !discovery.reencode_webp {
         format!(
             "All {webp} images are already WebP. Turn on Re-encode WebP sources to convert them again."
@@ -517,9 +515,19 @@ mod tests {
     }
 
     #[test]
+    fn a_jpeg_named_png_is_counted_as_an_image() {
+        let dir = tempfile::tempdir().unwrap();
+        image(dir.path(), "really-jpeg.png", &[0xFF, 0xD8, 0xFF, 0xE0]);
+
+        let opts = discovery();
+        assert_eq!(discover_files(dir.path(), &opts).unwrap().len(), 1);
+        assert_eq!(why_empty(dir.path(), &opts, 1).1, "");
+    }
+
+    #[test]
     fn a_file_that_is_too_large_is_blamed_on_the_size_filter() {
         let dir = tempfile::tempdir().unwrap();
-        image_of_size(dir.path(), "big.jpg", &[0xFF, 0xD8], 2 * 1024 * 1024);
+        image_of_size(dir.path(), "big.jpg", &[0xFF, 0xD8, 0xFF, 0xE0], 2 * 1024 * 1024);
 
         let mut opts = discovery();
         opts.max_size_mb = Some(1);

@@ -20,6 +20,19 @@ pub enum ConvertedSizes {
     Skipped { original_size: u64, would_be: u64 },
 }
 
+/// Opens an image by its bytes, not by its suffix, so a mislabeled JPEG still
+/// decodes. TGA has no magic number; `with_guessed_format` keeps the extension
+/// hint when the bytes are inconclusive.
+fn decode_image(input_path: &Path) -> Result<DynamicImage> {
+    let reader = image::ImageReader::open(input_path)
+        .with_context(|| format!("Failed to read image: {}", input_path.display()))?
+        .with_guessed_format()
+        .with_context(|| format!("Failed to read image: {}", input_path.display()))?;
+    reader
+        .decode()
+        .with_context(|| format!("Failed to decode image: {}", input_path.display()))
+}
+
 pub struct ImageConverter {
     quality: f32,
     mode: CompressionMode,
@@ -55,8 +68,7 @@ impl ImageConverter {
         }
 
         let decode_started = timings::start();
-        let img = image::open(input_path)
-            .with_context(|| format!("Failed to read image: {}", input_path.display()))?;
+        let img = decode_image(input_path)?;
         let img = match self.validate_and_resize_image(&img)? {
             Some(resized) => resized,
             None => img,
@@ -93,8 +105,7 @@ impl ImageConverter {
     }
 
     fn analyze_conversion(&self, input_path: &Path, output_path: &Path) -> Result<()> {
-        let img = image::open(input_path)
-            .with_context(|| format!("Failed to read image: {}", input_path.display()))?;
+        let img = decode_image(input_path)?;
 
         let (width, height) = img.dimensions();
         log::info!(
@@ -278,6 +289,28 @@ mod tests {
         assert!(
             &bytes[8..12] == b"avif" || &bytes[8..12] == b"avis",
             "avif brand missing"
+        );
+    }
+
+    #[test]
+    fn decodes_a_jpeg_named_png_by_its_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let jpg = dir.path().join("photo.jpg");
+        RgbImage::from_fn(160, 160, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+        })
+        .save(&jpg)
+        .unwrap();
+        let input = dir.path().join("photo.png");
+        std::fs::rename(&jpg, &input).unwrap();
+        let output = dir.path().join("photo.webp");
+
+        let result = converter(CompressionMode::Lossy, false)
+            .convert_to_webp(&input, &output)
+            .expect("JPEG bytes named .png must decode");
+        assert!(
+            matches!(result, ConvertedSizes::Written { .. }),
+            "expected a smaller WebP, got {result:?}"
         );
     }
 

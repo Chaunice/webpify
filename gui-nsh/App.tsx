@@ -552,7 +552,7 @@ function scanLine(scan: Scan): string {
   const parts = [`${scan.files} files · ${formatBytes(scan.bytes)}`];
   if (scan.estimatedSaved > 0)
     parts.push(`≈ save ${formatBytes(scan.estimatedSaved)} from ${scan.sampled} sampled`);
-  if (scan.skipped > 0) parts.push(`${scan.skipped} skipped`);
+  if (scan.skipped > 0) parts.push(`${scan.skipped} excluded`);
   if (scan.note) parts.push(scan.note);
   return parts.join(" · ");
 }

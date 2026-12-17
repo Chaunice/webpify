@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn discovers_only_valid_supported_files() {
         let dir = tempfile::tempdir().unwrap();
-        write_fake_image(dir.path(), "a.jpg", &[0xFF, 0xD8]);
+        write_fake_image(dir.path(), "a.jpg", &[0xFF, 0xD8, 0xFF, 0xE0]);
         write_fake_image(
             dir.path(),
             "b.png",
@@ -144,7 +144,11 @@ mod tests {
         write_fake_image(dir.path(), "c.txt", b"hello"); // unsupported ext
         write_fake_image(dir.path(), "e.webp", b"RIFF\x00\x00\x00\x00WEBP"); // skipped by default
         fs::create_dir_all(dir.path().join("nested")).unwrap();
-        write_fake_image(&dir.path().join("nested"), "d.jpg", &[0xFF, 0xD8]);
+        write_fake_image(
+            &dir.path().join("nested"),
+            "d.jpg",
+            &[0xFF, 0xD8, 0xFF, 0xE0],
+        );
 
         let files = discover_files(dir.path(), &opts()).unwrap();
         let mut names: Vec<String> = files
@@ -156,9 +160,19 @@ mod tests {
     }
 
     #[test]
+    fn recognises_an_image_by_its_bytes_not_its_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        write_fake_image(dir.path(), "really-jpeg.png", &[0xFF, 0xD8, 0xFF, 0xE0]);
+
+        let files = discover_files(dir.path(), &opts()).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].format, "png");
+    }
+
+    #[test]
     fn reencode_webp_and_size_filters() {
         let dir = tempfile::tempdir().unwrap();
-        write_fake_image(dir.path(), "a.jpg", &[0xFF, 0xD8]);
+        write_fake_image(dir.path(), "a.jpg", &[0xFF, 0xD8, 0xFF, 0xE0]);
         write_fake_image(dir.path(), "e.webp", b"RIFF\x00\x00\x00\x00WEBP");
 
         let mut o = opts();
@@ -175,10 +189,10 @@ mod tests {
     fn respects_caps() {
         let dir = tempfile::tempdir().unwrap();
         for i in 0..5 {
-            write_fake_image(dir.path(), &format!("f{i}.jpg"), &[0xFF, 0xD8]);
+            write_fake_image(dir.path(), &format!("f{i}.jpg"), &[0xFF, 0xD8, 0xFF, 0xE0]);
         }
         fs::create_dir_all(dir.path().join("deep")).unwrap();
-        write_fake_image(&dir.path().join("deep"), "g.jpg", &[0xFF, 0xD8]);
+        write_fake_image(&dir.path().join("deep"), "g.jpg", &[0xFF, 0xD8, 0xFF, 0xE0]);
 
         let mut o = opts();
         o.max_files = Some(3);

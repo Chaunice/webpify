@@ -18,8 +18,10 @@ formatting, and report generation.
 - Recycle-bin or permanent deletion of source files after conversion
 
 Supported input formats: JPEG, PNG, GIF, BMP, TIFF, WebP, ICO, TGA, PNM,
-QOI, HDR, DDS, EXR, Farbfeld. High-dynamic-range and 16-bit inputs are reduced
-to 8 bits when encoded, because WebP has no HDR encoding; a warning says so.
+QOI, HDR, DDS, EXR, Farbfeld. The format is read from the file's bytes, not its
+name, so a JPEG saved as `.png` still converts. High-dynamic-range and 16-bit
+inputs are reduced to 8 bits when encoded, because WebP has no HDR encoding; a
+warning says so.
 
 ## Installation
 

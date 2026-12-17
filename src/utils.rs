@@ -38,28 +38,11 @@ fn get_file_extension(path: &Path) -> Option<String> {
         .map(|ext| ext.to_lowercase())
 }
 
-/// Supported image formats with their magic number signatures.
-/// Formats with an empty signature list (or none at all) have no reliable
-/// magic number and are handled case-by-case in `validate_image_header`.
-const IMAGE_SIGNATURES: &[(&str, &[&[u8]])] = &[
-    ("jpg", &[&[0xFF, 0xD8]]),
-    ("jpeg", &[&[0xFF, 0xD8]]),
-    ("png", &[&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]]),
-    ("gif", &[b"GIF87a", b"GIF89a"]),
-    ("bmp", &[b"BM"]),
-    (
-        "tiff",
-        &[&[0x49, 0x49, 0x2A, 0x00], &[0x4D, 0x4D, 0x00, 0x2A]],
-    ),
-    ("webp", &[]), // RIFF/WEBP box — handled in validate_image_header
-    ("ico", &[&[0x00, 0x00, 0x01, 0x00]]),
-    ("pnm", &[b"P1", b"P2", b"P3", b"P4", b"P5", b"P6", b"P7"]),
-    ("qoi", &[b"qoif"]),
-    ("hdr", &[b"#?RADIANCE", b"#?RGBE"]),
-    ("exr", &[&[0x76, 0x2F, 0x31, 0x01]]),
-    ("dds", &[b"DDS "]),
-    ("farbfeld", &[b"farbfeld"]),
-    ("tga", &[]), // no reliable magic number — accept any readable file
+/// File extensions the tool accepts as input. The bytes decide which decoder
+/// runs; this list is only the discovery filter's vocabulary.
+const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp", "ico", "tga", "pnm", "qoi", "hdr", "dds",
+    "exr", "farbfeld",
 ];
 
 /// Error types for image validation
@@ -112,44 +95,27 @@ pub fn validate_image_file(path: &Path) -> Result<(), ImageValidationError> {
 
 /// Check if extension is supported
 fn is_supported_extension(extension: &str) -> bool {
-    IMAGE_SIGNATURES.iter().any(|(ext, _)| *ext == extension)
-}
-
-fn signatures_for(extension: &str) -> Option<&'static [&'static [u8]]> {
-    IMAGE_SIGNATURES
-        .iter()
-        .find(|(ext, _)| *ext == extension)
-        .map(|(_, signatures)| *signatures)
+    SUPPORTED_EXTENSIONS.contains(&extension)
 }
 
 /// Validate image file headers to prevent processing of corrupted or fake files
 fn validate_image_header(path: &Path, extension: &str) -> Result<(), ImageValidationError> {
     let mut file = File::open(path)?;
 
-    let mut header = [0u8; 12];
+    let mut header = [0u8; 16];
     let bytes_read = file.read(&mut header)?;
+    if bytes_read == 0 {
+        return Err(ImageValidationError::FileTooSmall);
+    }
     let header = &header[..bytes_read];
 
-    let is_valid = match extension {
-        // RIFF .... WEBP
-        "webp" => header.len() >= 12 && header.starts_with(b"RIFF") && &header[8..12] == b"WEBP",
-        // No reliable magic number — accept any non-empty file
-        "tga" => bytes_read > 0,
-        _ => {
-            let Some(signatures) = signatures_for(extension) else {
-                return Err(ImageValidationError::InvalidExtension);
-            };
-            let min_len = signatures.iter().map(|sig| sig.len()).min().unwrap_or(0);
-            if bytes_read < min_len {
-                return Err(ImageValidationError::FileTooSmall);
-            }
-            signatures
-                .iter()
-                .any(|signature| header.starts_with(signature))
-        }
-    };
-
-    if is_valid {
+    // The bytes decide the format, not the suffix. `image::guess_format` is
+    // the same table its decoder dispatches on, so a JPEG named `.png` opens
+    // as JPEG instead of failing inside the PNG decoder.
+    if image::guess_format(header).is_ok() {
+        Ok(())
+    } else if extension == "tga" {
+        // TGA has no magic number; the extension is the only hint there is.
         Ok(())
     } else {
         Err(ImageValidationError::InvalidHeader)
@@ -170,7 +136,7 @@ mod tests {
     fn validates_all_supported_formats() {
         let dir = tempfile::tempdir().unwrap();
         let cases = [
-            ("a.jpg", &[0xFF, 0xD8][..]),
+            ("a.jpg", &[0xFF, 0xD8, 0xFF][..]),
             (
                 "b.png",
                 &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A][..],
@@ -192,6 +158,20 @@ mod tests {
             let path = write_file(dir.path(), name, bytes);
             assert!(is_valid_image_file(&path), "{name} should validate");
         }
+    }
+
+    #[test]
+    fn trusts_the_bytes_when_the_extension_lies() {
+        let dir = tempfile::tempdir().unwrap();
+        let jpeg_named_png = write_file(dir.path(), "actually-jpeg.png", &[0xFF, 0xD8, 0xFF, 0xE0]);
+        assert!(is_valid_image_file(&jpeg_named_png));
+
+        let png_named_jpg = write_file(
+            dir.path(),
+            "actually-png.jpg",
+            &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+        );
+        assert!(is_valid_image_file(&png_named_jpg));
     }
 
     #[test]
