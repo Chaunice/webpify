@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use image::{DynamicImage, GenericImageView};
+use image::{DynamicImage, GenericImageView, ImageFormat};
 use std::path::Path;
 use webp::{Encoder, WebPConfig};
 
@@ -23,14 +23,23 @@ pub enum ConvertedSizes {
 /// Opens an image by its bytes, not by its suffix, so a mislabeled JPEG still
 /// decodes. TGA has no magic number; `with_guessed_format` keeps the extension
 /// hint when the bytes are inconclusive.
-fn decode_image(input_path: &Path) -> Result<DynamicImage> {
+fn decode_image(input_path: &Path) -> Result<(DynamicImage, Option<ImageFormat>)> {
     let reader = image::ImageReader::open(input_path)
         .with_context(|| format!("Failed to read image: {}", input_path.display()))?
         .with_guessed_format()
         .with_context(|| format!("Failed to read image: {}", input_path.display()))?;
-    reader
+    let format = reader.format();
+    let image = reader
         .decode()
-        .with_context(|| format!("Failed to decode image: {}", input_path.display()))
+        .with_context(|| format!("Failed to decode image: {}", input_path.display()))?;
+    Ok((image, format))
+}
+
+fn is_lossy_source(format: Option<ImageFormat>) -> bool {
+    matches!(
+        format,
+        Some(ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Avif)
+    )
 }
 
 pub struct ImageConverter {
@@ -68,7 +77,7 @@ impl ImageConverter {
         }
 
         let decode_started = timings::start();
-        let img = decode_image(input_path)?;
+        let (img, format) = decode_image(input_path)?;
         let img = match self.validate_and_resize_image(&img)? {
             Some(resized) => resized,
             None => img,
@@ -79,9 +88,7 @@ impl ImageConverter {
         match self.mode {
             CompressionMode::Lossless => self.encode_output(&img, output_path, true)?,
             CompressionMode::Lossy => self.encode_output(&img, output_path, false)?,
-            CompressionMode::Auto => {
-                self.encode_auto(&img, output_path, input_path, original_size)?
-            }
+            CompressionMode::Auto => self.encode_auto(&img, output_path, format, original_size)?,
         }
         timings::record(timings::Phase::Encode, encode_started.elapsed());
 
@@ -105,7 +112,7 @@ impl ImageConverter {
     }
 
     fn analyze_conversion(&self, input_path: &Path, output_path: &Path) -> Result<()> {
-        let img = decode_image(input_path)?;
+        let (img, _) = decode_image(input_path)?;
 
         let (width, height) = img.dimensions();
         log::info!(
@@ -125,18 +132,10 @@ impl ImageConverter {
         &self,
         img: &DynamicImage,
         output_path: &Path,
-        input_path: &Path,
+        source_format: Option<ImageFormat>,
         original_size: u64,
     ) -> Result<()> {
-        let already_lossy = matches!(
-            input_path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .map(|ext| ext.to_lowercase())
-                .as_deref(),
-            Some("jpg" | "jpeg")
-        );
-        if already_lossy || matches!(self.output_format, OutputFormat::Avif) {
+        if is_lossy_source(source_format) || matches!(self.output_format, OutputFormat::Avif) {
             return self.encode_output(img, output_path, false);
         }
 
@@ -305,6 +304,9 @@ mod tests {
         std::fs::rename(&jpg, &input).unwrap();
         let output = dir.path().join("photo.webp");
 
+        let (_, detected) = decode_image(&input).unwrap();
+        assert_eq!(detected, Some(ImageFormat::Jpeg));
+
         let result = converter(CompressionMode::Lossy, false)
             .convert_to_webp(&input, &output)
             .expect("JPEG bytes named .png must decode");
@@ -312,6 +314,16 @@ mod tests {
             matches!(result, ConvertedSizes::Written { .. }),
             "expected a smaller WebP, got {result:?}"
         );
+    }
+
+    #[test]
+    fn auto_treats_jpeg_webp_and_avif_sources_as_lossy() {
+        assert!(is_lossy_source(Some(ImageFormat::Jpeg)));
+        assert!(is_lossy_source(Some(ImageFormat::WebP)));
+        assert!(is_lossy_source(Some(ImageFormat::Avif)));
+        assert!(!is_lossy_source(Some(ImageFormat::Png)));
+        assert!(!is_lossy_source(Some(ImageFormat::Pnm)));
+        assert!(!is_lossy_source(None));
     }
 
     #[test]

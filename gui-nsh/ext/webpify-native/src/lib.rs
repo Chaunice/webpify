@@ -92,23 +92,20 @@ fn estimate_saving(
         &options.output_format,
         false,
     );
-    static SCANS: AtomicU64 = AtomicU64::new(0);
-    let tick = SCANS.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("webpify-scan-{}-{tick}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
+    let Ok(dir) = tempfile::tempdir() else {
+        return (0.0, 0.0);
+    };
     let mut before = 0u64;
     let mut after = 0u64;
     let mut counted = 0u64;
     for (path, size) in &sample {
-        let out = dir.join(format!("s{counted}"));
+        let out = dir.path().join(format!("s{counted}"));
         if converter.convert_to_webp(path, &out).is_ok() {
             before += size;
             after += std::fs::metadata(&out).map(|m| m.len()).unwrap_or(*size);
             counted += 1;
         }
-        let _ = std::fs::remove_file(&out);
     }
-    let _ = std::fs::remove_dir_all(&dir);
     if counted == 0 || before == 0 || after >= before {
         return (0.0, counted as f64);
     }
@@ -527,7 +524,12 @@ mod tests {
     #[test]
     fn a_file_that_is_too_large_is_blamed_on_the_size_filter() {
         let dir = tempfile::tempdir().unwrap();
-        image_of_size(dir.path(), "big.jpg", &[0xFF, 0xD8, 0xFF, 0xE0], 2 * 1024 * 1024);
+        image_of_size(
+            dir.path(),
+            "big.jpg",
+            &[0xFF, 0xD8, 0xFF, 0xE0],
+            2 * 1024 * 1024,
+        );
 
         let mut opts = discovery();
         opts.max_size_mb = Some(1);

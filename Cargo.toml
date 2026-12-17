@@ -14,11 +14,27 @@ required-features = ["cli"]
 
 [dev-dependencies]
 tempfile = "3"
-image = { version = "0.25.6", features = ["jpeg", "png"] }
 
 [dependencies]
-# Image processing
-image = { version = "0.25.6", features = ["webp", "jpeg", "png", "gif", "bmp", "tiff"] }
+# Image processing. `avif` is for the AVIF output encoder; there is no AVIF
+# input decoder (image's `avif-native` feature is not enabled).
+image = { version = "0.25.6", default-features = false, features = [
+    "avif",
+    "bmp",
+    "dds",
+    "exr",
+    "ff",
+    "gif",
+    "hdr",
+    "ico",
+    "jpeg",
+    "png",
+    "pnm",
+    "qoi",
+    "tga",
+    "tiff",
+    "webp",
+] }
 webp = "0.3.0"
 
 # CLI and argument parsing
@@ -39,6 +55,7 @@ log = "0.4"
 anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.142"
+csv = "1.4"
 toml = "0.9.5"
 humansize = "2.1"
 chrono = { version = "0.4", features = ["serde"] }

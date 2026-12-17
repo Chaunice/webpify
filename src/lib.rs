@@ -156,39 +156,46 @@ fn write_json_report(report: &ConversionReport, dir: &Path) -> Result<PathBuf> {
 }
 
 fn write_csv_report(report: &ConversionReport, dir: &Path) -> Result<PathBuf> {
-    use std::io::Write;
-
     let path = dir.join("webpify_report.csv");
-    let mut file = std::fs::File::create(&path)?;
+    let mut writer = csv::Writer::from_path(&path)?;
+    writer.write_record(["metric", "value"])?;
 
-    // Write CSV header
-    writeln!(file, "metric,value")?;
-    writeln!(
-        file,
-        "start_time,{}",
-        report.start_time.format("%Y-%m-%d %H:%M:%S UTC")
-    )?;
-    writeln!(
-        file,
-        "end_time,{}",
-        report.end_time.format("%Y-%m-%d %H:%M:%S UTC")
-    )?;
-    writeln!(file, "duration_seconds,{}", report.duration.as_secs())?;
-    writeln!(file, "input_dir,{}", report.input_dir.display())?;
-    writeln!(file, "output_dir,{}", report.output_dir.display())?;
-    writeln!(file, "total_files,{}", report.total_files)?;
-    writeln!(file, "processed_files,{}", report.processed_files)?;
-    writeln!(file, "failed_files,{}", report.failed_files)?;
-    writeln!(file, "skipped_files,{}", report.skipped_files)?;
-    writeln!(file, "original_size_bytes,{}", report.original_size)?;
-    writeln!(file, "compressed_size_bytes,{}", report.compressed_size)?;
-    writeln!(file, "compression_ratio,{:.2}", report.compression_ratio)?;
-    writeln!(file, "files_per_second,{:.2}", report.files_per_second)?;
-    writeln!(file, "bytes_per_second,{}", report.bytes_per_second)?;
-    writeln!(file, "thread_count,{}", report.thread_count)?;
-    writeln!(file, "quality,{}", report.quality)?;
-    writeln!(file, "mode,{}", report.mode)?;
-
+    let start_time = report
+        .start_time
+        .format("%Y-%m-%d %H:%M:%S UTC")
+        .to_string();
+    let end_time = report.end_time.format("%Y-%m-%d %H:%M:%S UTC").to_string();
+    let input_dir = report.input_dir.display().to_string();
+    let output_dir = report.output_dir.display().to_string();
+    let rows: [(&str, String); 17] = [
+        ("start_time", start_time),
+        ("end_time", end_time),
+        ("duration_seconds", report.duration.as_secs().to_string()),
+        ("input_dir", input_dir),
+        ("output_dir", output_dir),
+        ("total_files", report.total_files.to_string()),
+        ("processed_files", report.processed_files.to_string()),
+        ("failed_files", report.failed_files.to_string()),
+        ("skipped_files", report.skipped_files.to_string()),
+        ("original_size_bytes", report.original_size.to_string()),
+        ("compressed_size_bytes", report.compressed_size.to_string()),
+        (
+            "compression_ratio",
+            format!("{:.2}", report.compression_ratio),
+        ),
+        (
+            "files_per_second",
+            format!("{:.2}", report.files_per_second),
+        ),
+        ("bytes_per_second", report.bytes_per_second.to_string()),
+        ("thread_count", report.thread_count.to_string()),
+        ("quality", report.quality.to_string()),
+        ("mode", report.mode.clone()),
+    ];
+    for (metric, value) in rows {
+        writer.write_record([metric, value.as_str()])?;
+    }
+    writer.flush()?;
     Ok(path)
 }
 
@@ -252,6 +259,31 @@ mod tests {
             assert_eq!(path, dir.path().join(name));
             assert!(path.exists(), "{name} was not written");
         }
+    }
+
+    #[test]
+    fn csv_report_quotes_paths_with_commas_and_quotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let report = ConversionReport {
+            input_dir: PathBuf::from("/tmp/a, b \"quoted\"\nline"),
+            output_dir: PathBuf::from("/tmp/out, x"),
+            mode: "Lossy, custom".to_string(),
+            ..ConversionReport::default()
+        };
+        let path = generate_report(&report, &ReportFormat::Csv, dir.path()).unwrap();
+
+        let mut reader = csv::Reader::from_path(&path).unwrap();
+        let mut rows = HashMap::new();
+        for record in reader.records() {
+            let record = record.unwrap();
+            rows.insert(
+                record.get(0).unwrap().to_string(),
+                record.get(1).unwrap().to_string(),
+            );
+        }
+        assert_eq!(rows["input_dir"], report.input_dir.display().to_string());
+        assert_eq!(rows["output_dir"], report.output_dir.display().to_string());
+        assert_eq!(rows["mode"], "Lossy, custom");
     }
 
     #[test]

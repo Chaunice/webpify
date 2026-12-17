@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::utils::default_formats;
 use crate::{CompressionMode, OutputFormat, ReplaceInputMode, ReportFormat};
 
 /// Main configuration structure loaded from config files
@@ -94,23 +95,7 @@ impl Default for ConversionOptions {
             quality: 80,
             mode: CompressionMode::Lossy,
             threads: None,
-            formats: vec![
-                "jpg".to_string(),
-                "jpeg".to_string(),
-                "png".to_string(),
-                "gif".to_string(),
-                "bmp".to_string(),
-                "tiff".to_string(),
-                "webp".to_string(),
-                "ico".to_string(),
-                "tga".to_string(),
-                "pnm".to_string(),
-                "qoi".to_string(),
-                "hdr".to_string(),
-                "dds".to_string(),
-                "exr".to_string(),
-                "farbfeld".to_string(),
-            ],
+            formats: default_formats(),
             overwrite: false,
             preserve_structure: true,
             max_size: None,

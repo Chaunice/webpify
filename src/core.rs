@@ -129,7 +129,10 @@ impl WebpifyCore {
             duration: start_instant.elapsed(),
             input_dir: self.options.input_dir.clone(),
             output_dir,
-            thread_count: rayon::current_num_threads(),
+            thread_count: self
+                .options
+                .threads
+                .unwrap_or_else(rayon::current_num_threads),
             quality: self.options.quality,
             mode: format!("{:?}", self.options.mode),
             ..ConversionReport::default()
@@ -420,6 +423,10 @@ mod tests {
         assert_eq!(report.processed_files, 3);
         assert_eq!(report.skipped_files, 0);
         assert_eq!(report.failed_files, 0);
+        assert_eq!(
+            report.thread_count, 1,
+            "the report names the configured pool"
+        );
         assert_eq!(report.original_size, input_bytes);
         assert!(report.compressed_size > 0);
         assert!(report.errors.is_empty());

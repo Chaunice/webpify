@@ -398,7 +398,14 @@ threads = 8
         assert_eq!(options.mode, CompressionMode::Lossy);
         assert_eq!(options.threads, None);
         assert_eq!(options.replace_input, ReplaceInputMode::Off);
-        assert_eq!(options.formats.len(), 15);
+        assert_eq!(options.formats.len(), 19);
+        for ext in ["ppm", "ff", "tif"] {
+            assert!(
+                options.formats.iter().any(|f| f == ext),
+                "default formats missing {ext}: {:?}",
+                options.formats
+            );
+        }
         assert!(!options.generate_report);
         assert_eq!(options.report_format, ReportFormat::Json);
         assert!(!cli.verbose && !cli.quiet);

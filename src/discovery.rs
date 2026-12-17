@@ -170,6 +170,25 @@ mod tests {
     }
 
     #[test]
+    fn discovers_pnm_and_farbfeld_under_their_standard_extensions() {
+        let dir = tempfile::tempdir().unwrap();
+        write_fake_image(dir.path(), "tiny.ppm", b"P6\n1 1\n255\n");
+        write_fake_image(dir.path(), "sprite.ff", b"farbfeld");
+
+        let files = discover_files(
+            dir.path(),
+            &DiscoveryOptions::from(&ConversionOptions::default()),
+        )
+        .unwrap();
+        let mut names: Vec<String> = files
+            .iter()
+            .map(|f| f.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["sprite.ff", "tiny.ppm"]);
+    }
+
+    #[test]
     fn reencode_webp_and_size_filters() {
         let dir = tempfile::tempdir().unwrap();
         write_fake_image(dir.path(), "a.jpg", &[0xFF, 0xD8, 0xFF, 0xE0]);
