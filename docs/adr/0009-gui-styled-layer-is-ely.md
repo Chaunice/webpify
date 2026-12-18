@@ -39,8 +39,8 @@ Two things were measured before committing, in a throwaway probe:
 1. **Every control is an `ely/ui` component.** `gui-nsh/ui/` is gone except
    `paths.ts` (a dropped file to its folder) and `persist.ts` (the folded
    panel). Buttons, fields, the segmented quality and format rows, the
-   switches, the run plate, the log, the dividers and the icons come from the
-   nshm.
+   switches, the run plate, the log's toolbar controls, the dividers and the
+   icons come from the nshm.
 2. **The theme is a cssVars file.** `gui-nsh/theme.json` (ELY's Orthographic
    theme, pinned in `nsh.json` `"theme"`) is the only palette; ELY's components
    read role tokens and panic on a missing one, so a second palette is not
@@ -81,8 +81,13 @@ Two things were measured before committing, in a throwaway probe:
   after, and `ely-nsh-ui` resolves from crates.io into `~/.nsh/nshms` and
   `~/.cargo` for a cold build.
 - Upstream moves; a change to its API is a change to our `App.tsx`.
+- `LogViewer` is not used: in 0.2.1 its toolbar centers a 24 pt `SearchField`
+  beside 32 pt level and Follow keys, and the level control's caption pushes its
+  keys down, so the boxes do not line up. The log composes ELY's `SearchField`,
+  `SegmentedControl` and `ToggleButton` over a fixed-height `List`, with the
+  field and keys on one 32 pt line.
 - The design-system assertions left our test suite: type, contrast and the
-  states of every control are ELY's own suite. Ours is fifteen behaviour tests
+  states of every control are ELY's own suite. Ours are behaviour tests
   covering a conversion, the estimate, the report, the drawer and the
   confirmation before deleting originals.
 - We deleted ~1,100 lines we maintained: palette, type scale, pressable,

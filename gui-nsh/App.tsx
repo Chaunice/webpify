@@ -1,4 +1,4 @@
-import { effect, keymap, mount, signal, Scroll, Text, token, View, windowSize } from "nsh";
+import { computed, effect, keymap, List, mount, reduceMotion, signal, Scroll, Text, token, View, windowSize } from "nsh";
 import { Window, displays } from "nsh/desktop";
 import { AlertDialog, Sheet } from "nsh/base";
 import {
@@ -11,12 +11,13 @@ import {
   FieldSet,
   Heading,
   IconButton,
-  LogViewer,
   ProgressBar,
+  SearchField,
   SegmentedControl,
   Switch,
   Text as MutedText,
   TextField,
+  ToggleButton,
 } from "ely/ui";
 import { Convert, Picker, Options, Progress, Scan, LogEntry } from "webpify-native";
 import { persistedFlag } from "./ui/persist";
@@ -72,7 +73,6 @@ const empty: Progress = {
   error: "",
   summary: "",
   log: [],
-  failedLog: [],
   grown: 0,
   bytesBefore: 0,
   bytesAfter: 0,
@@ -578,7 +578,7 @@ function Ran(props: {
         <DescriptionList terms={numbers(props).terms} details={numbers(props).details} />
         <If when={props.finished}>
           <View class="flex-row items-center gap-2">
-            <Caption text="Save a report" />
+            <MutedText variant="muted" text="Save a report" />
             <View class="flex-1" />
             <Button testID="save-json" label="JSON" size="small" variant="outline" onPress={() => props.onSave("json")} />
             <Button testID="save-csv" label="CSV" size="small" variant="outline" onPress={() => props.onSave("csv")} />
@@ -586,7 +586,7 @@ function Ran(props: {
           </View>
         </If>
         <If when={!!props.reportPath}>
-          <Caption text={`Report saved to ${props.reportPath}`} />
+          <MutedText variant="muted" text={`Report saved to ${props.reportPath}`} />
         </If>
         <If when={!!props.reportError}>
           <Alert title="Couldn't save the report" body={`${props.reportError}`} variant="warning" />
@@ -624,25 +624,119 @@ function numbers(props: { progress: Progress; finished: boolean; stopped: boolea
 }
 
 function Files(props: { log: LogEntry[] }) {
+  const query = signal("");
+  const level = signal(0);
+  const following = signal(true);
+  let rows: { scrollToEnd(options?: { animated?: boolean }): void } | null = null;
+  const shown = computed(() => {
+    const needle = query().toLowerCase();
+    const want = level() === 1 ? "INFO" : level() === 2 ? "ERROR" : "";
+    return props.log
+      .map((entry, index) => {
+        const tag = entry.failed ? "ERROR" : "INFO";
+        const message = messageOf(entry);
+        return { key: String(index), tag, line: `${tag}: ${message}`, message };
+      })
+      .filter((row) => (!want || row.tag === want) && (!needle || row.line.toLowerCase().includes(needle)));
+  });
+  effect(() => {
+    if (following() && shown().length > 0) rows?.scrollToEnd({ animated: !reduceMotion() });
+  });
   return (
-    <View testID="log-panel" style={{ height: 200 }}>
-      <LogViewer
-        label="Files"
-        lines={props.log.map(describe)}
-        placeholder="Filter"
-        levels={["All", "Failed", "Saved"]}
-        follow="Follow"
-        paused="Paused"
-      />
+    <View testID="log-panel" style={{ backgroundColor: token("card") }}>
+      <View
+        class="flex-row items-end gap-2 p-2"
+        style={{ borderBottomWidth: 1, borderColor: token("foreground") }}
+      >
+        <View class="flex-1" style={{ minWidth: 160 }}>
+          <SearchField
+            testID="log-filter"
+            label="Filter"
+            placeholder="Filter"
+            clear="Clear filter"
+            value={query()}
+            onChange={({ value }) => query.set(value)}
+          />
+        </View>
+        <SegmentedControl
+          testID="log-levels"
+          label="Files"
+          items={["All", "Info", "Error"]}
+          value={level()}
+          size="small"
+          onChange={({ index }) => level.set(index)}
+        />
+        <ToggleButton
+          testID="log-follow"
+          label={following() ? "Follow" : "Paused"}
+          pressed={following()}
+          size="small"
+          onChange={({ value }) => following.set(value)}
+        />
+      </View>
+      <List
+        testID="log-lines"
+        each={shown()}
+        keyExtractor={(line) => line.key}
+        estimatedItemSize={24}
+        style={{ height: 256, width: "100%" }}
+        ref={(node) => {
+          rows = node;
+        }}
+        empty={
+          <View class="p-2">
+            <MutedText variant="muted" text="No lines match" />
+          </View>
+        }
+      >
+        {(line) => (
+          <View
+            accessible
+            accessibilityLabel={line().line}
+            class="flex-row items-start gap-2 px-2"
+            style={{
+              minHeight: 24,
+              borderLeftWidth: 2,
+              borderColor: line().tag === "ERROR" ? token("destructive") : "transparent",
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: token("font-dot"),
+                fontWeight: 900,
+                fontSize: 8,
+                lineHeight: 12,
+                minWidth: 48,
+                flexShrink: 0,
+                color: token("foreground"),
+              }}
+            >
+              {line().tag}
+            </Text>
+            <Text
+              style={{
+                fontFamily: token("font-mono"),
+                fontSize: 12,
+                lineHeight: 16,
+                flex: 1,
+                minWidth: 0,
+                color: token("foreground"),
+              }}
+            >
+              {line().message}
+            </Text>
+          </View>
+        )}
+      </List>
     </View>
   );
 }
 
-function describe(entry: LogEntry): string {
+function messageOf(entry: LogEntry): string {
   const where = shortPath(entry.path);
-  if (entry.failed) return `ERROR: ${where} — ${reason(entry)}`;
+  if (entry.failed) return `${where} — ${reason(entry)}`;
   const size = entry.saved > 0 ? `+${entry.saved}%` : entry.saved < 0 ? `${entry.saved}%` : "same size";
-  return `INFO: ${where} — ${size} (${formatBytes(entry.before)} → ${formatBytes(entry.after)})`;
+  return `${where} — ${size} (${formatBytes(entry.before)} → ${formatBytes(entry.after)})`;
 }
 
 function reason(entry: LogEntry): string {

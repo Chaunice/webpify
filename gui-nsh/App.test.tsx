@@ -101,6 +101,60 @@ test("no report is offered before a run finishes", async () => {
   expect(app.texts().join("\n")).not.toContain("JSON");
 });
 
+test("the report label lines up with the export buttons", async () => {
+  const app = await open("./App.tsx", { platform: "windows", width: 1100, height: 861 });
+  await app.type("label:Source folder", FIXTURE);
+  await app.type("label:Output folder", outputDir());
+  await app.press("id:start");
+  await until(app, summary, 90_000);
+
+  const label = app.layout("text:Save a report");
+  const json = app.layout("text:JSON");
+  expect(label).not.toBeNull();
+  expect(json).not.toBeNull();
+  const labelMiddle = label!.y + label!.height / 2;
+  const buttonMiddle = json!.y + json!.height / 2;
+  expect(Math.abs(labelMiddle - buttonMiddle)).toBeLessThan(0.5);
+  await settle(app);
+});
+
+test("the log filter sits on the same line as its level and follow keys, and works", async () => {
+  const app = await open("./App.tsx", { platform: "windows", width: 1100, height: 861 });
+  await app.type("label:Source folder", FIXTURE);
+  await app.type("label:Output folder", outputDir());
+  await app.press("id:start");
+  await until(app, (t) => t.includes("Save a report") && t.includes(".fixtures/c.jpg"), 90_000);
+
+  const filter = app.layout("id:log-filter");
+  const all = app.layout("label:All");
+  const follow = app.layout("id:log-follow");
+  expect(filter).not.toBeNull();
+  expect(all).not.toBeNull();
+  expect(follow).not.toBeNull();
+  expect(filter!.height).toBe(32);
+  expect(follow!.height).toBe(32);
+  const middle = filter!.y + filter!.height / 2;
+  expect(Math.abs(middle - (all!.y + all!.height / 2))).toBeLessThan(0.5);
+  expect(Math.abs(middle - (follow!.y + follow!.height / 2))).toBeLessThan(0.5);
+
+  await app.type("id:log-filter", "b.png");
+  let text = app.texts().join("\n");
+  expect(text).toContain(".fixtures/b.png");
+  expect(text).not.toContain(".fixtures/a.jpg");
+
+  await app.clear("id:log-filter");
+  await app.press("label:Error");
+  text = app.texts().join("\n");
+  expect(text).not.toContain(".fixtures/");
+  expect(text).toContain("No lines match");
+  await app.press("label:Info");
+  expect(app.texts().join("\n")).toContain(".fixtures/c.jpg");
+
+  await app.press("id:log-follow");
+  expect(app.texts().join("\n")).toContain("PAUSED");
+  await settle(app);
+});
+
 test("counting files says roughly how much space it would save", async () => {
   const app = await open("./App.tsx");
   await app.type("label:Source folder", FIXTURE);

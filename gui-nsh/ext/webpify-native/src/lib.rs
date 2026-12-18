@@ -64,7 +64,6 @@ pub struct Progress {
     pub error: String,
     pub summary: String,
     pub log: Vec<LogEntry>,
-    pub failed_log: Vec<LogEntry>,
     pub grown: f64,
     pub bytes_before: f64,
     pub bytes_after: f64,
@@ -192,22 +191,13 @@ impl ProgressReporter for RunReporter {
 
     fn report_error(&self, file_path: &str, error: &str) {
         self.0.publish(|p| {
-            let reason = error.to_string();
-            p.failed_log.push(LogEntry {
-                path: file_path.to_string(),
-                saved: 0,
-                before: 0.0,
-                after: 0.0,
-                failed: true,
-                error: reason.clone(),
-            });
             p.log.push(LogEntry {
                 path: file_path.to_string(),
                 saved: 0,
                 before: 0.0,
                 after: 0.0,
                 failed: true,
-                error: reason,
+                error: error.to_string(),
             });
         });
     }
@@ -221,11 +211,14 @@ impl ProgressReporter for RunReporter {
     }
 }
 
+/// Starts and polls a conversion run.
 #[module]
 pub struct Convert;
 
 #[module]
 impl Convert {
+    // ~keep
+    /// Starts converting `options` in the background; empty on success, or why it was refused.
     pub async fn start(options: Options) -> String {
         if busy() {
             return "a conversion is already running".to_owned();
@@ -272,6 +265,8 @@ impl Convert {
         String::new()
     }
 
+    // ~keep
+    /// Counts the files a run would convert and estimates the saving from a sample.
     pub async fn scan(options: Options) -> Scan {
         let options = to_conversion(&options);
         blocking(move || {
@@ -304,6 +299,8 @@ impl Convert {
         })
     }
 
+    // ~keep
+    /// The current run's progress, cloned for the UI.
     pub fn poll() -> Progress {
         let slot = current().lock().expect("run slot lock poisoned");
         let Some(run) = slot.as_ref().cloned() else {
@@ -316,6 +313,8 @@ impl Convert {
         p
     }
 
+    // ~keep
+    /// Writes the last run's report into `dir`; the path, or a `!` message on failure.
     pub async fn save_report(dir: String, format: String) -> String {
         let report = current()
             .lock()
@@ -341,6 +340,8 @@ impl Convert {
         .unwrap_or_else(|error| format!("{ERR_REPORT_FAILED}{error}"))
     }
 
+    // ~keep
+    /// Asks the current run to stop.
     pub fn cancel() {
         if let Some(run) = current().lock().expect("run slot lock poisoned").as_ref() {
             run.cancelled.store(true, Ordering::Relaxed);
@@ -452,11 +453,15 @@ fn busy() -> bool {
         .is_some_and(|run| run.progress.lock().expect("progress lock poisoned").done < 1.0)
 }
 
+// ~keep
+/// Opens the system's folder picker.
 #[module]
 pub struct Picker;
 
 #[module]
 impl Picker {
+    // ~keep
+    /// The chosen folder's path, or empty when the dialog was dismissed.
     pub async fn folder() -> String {
         blocking(|| {
             rfd::FileDialog::new()

@@ -68,8 +68,8 @@ figures so columns line up. Size and weight carry hierarchy, not colour; the
 accent appears on the active choice and the primary button only.
 
 A run adds the plate of what it did (saved, converted, size, how long, what
-failed) and the log, a `LogViewer` with a filter and level keys that keeps one
-height so a run never reflows the page.
+failed) and the log, a fixed-height `List` under ELY's `SearchField`,
+`SegmentedControl` and `ToggleButton`, so a run never reflows the page.
 
 ## A component body runs once
 
